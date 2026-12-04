@@ -12,7 +12,7 @@
 [![Lizenz: AGPLv3](https://img.shields.io/badge/Lizenz-AGPLv3-blue)](#lizenz)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Unterst%C3%BCtze%20mich-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
-**[⬇️ Neuestes Release](https://github.com/burnersen/vault-player/releases/latest)** · **[🌐 Webseite](https://tech.burnersen.de/tools/vault-player/)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
+**[⬇️ Neuestes Release](https://github.com/burnersen/vault-player/releases/latest)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
 
 [English](README.md) · **Deutsch**
 
