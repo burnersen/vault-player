@@ -1,0 +1,47 @@
+<?php
+/*
+ * vault-player (https://github.com/burnersen/vault-player)
+ * Copyright (C) 2026 burnersen
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * Pieces both pages share: the head and the language switch.
+ */
+defined('APP_VERSION') || exit;
+
+/** light, dark or '' (follow the system), remembered per device by app.js. */
+function appTheme(): string
+{
+    $t = $_COOKIE['app_theme'] ?? '';
+    return $t === 'light' || $t === 'dark' ? $t : '';
+}
+
+function appHead(string $title): void
+{
+    $theme = appTheme();
+    echo '<!DOCTYPE html>', "\n", '<html lang="', h(appLang()), '"', $theme !== '' ? ' data-theme="' . h($theme) . '"' : '', '>', "\n";
+    echo '<head>', "\n", '<meta charset="utf-8">', "\n";
+    // viewport-fit=cover: the page reaches under the notch and the home bar of an iPhone; app.css keeps clear of them.
+    echo '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">', "\n";
+    echo '<meta name="theme-color" content="#1c3f78">', "\n";
+    echo '<meta name="apple-mobile-web-app-capable" content="yes">', "\n";
+    echo '<meta name="mobile-web-app-capable" content="yes">', "\n";
+    echo '<meta name="apple-mobile-web-app-title" content="', h(APP_NAME), '">', "\n";
+    echo '<meta name="format-detection" content="telephone=no">', "\n";
+    echo '<meta name="robots" content="noindex, nofollow">', "\n";
+    echo '<link rel="icon" href="data:,">', "\n"; // no favicon request that only ends in a 404
+    echo '<title>', h($title), '</title>', "\n";
+    echo '<link rel="stylesheet" href="', h(appAsset('app.css')), '">', "\n";
+    echo '</head>', "\n";
+}
+
+/** EN | DE as a pill, only when the installation has more than one language. */
+function appLangSwitch(string $class = ''): void
+{
+    $langs = appLangs();
+    if (count($langs) < 2) return;
+    echo '<nav class="lang ', h($class), '" aria-label="', h(appT('Language')), '">';
+    foreach ($langs as $l) {
+        echo '<a href="?action=lang&amp;to=', h($l), '"', $l === appLang() ? ' class="active" aria-current="true"' : '', '>', h(strtoupper($l)), '</a>';
+    }
+    echo '</nav>';
+}

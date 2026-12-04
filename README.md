@@ -1,0 +1,112 @@
+<div align="center">
+
+# vault-player
+
+### Your encrypted cloud films, in any browser
+
+**A web player for the vaults of a [CryptBridge](https://github.com/burnersen/CryptBridge) Linux server: sign in, open a vault, play, on the PC and the iPhone. Administrators also manage files, cut films and turn MKV into MP4.** Plain PHP, one file to install, runs on simple web space or right on the server.
+
+[![CI](https://github.com/burnersen/vault-player/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/vault-player/actions/workflows/ci.yml)
+[![PHP 7.4+](https://img.shields.io/badge/PHP-7.4%2B-777BB4?logo=php&logoColor=white)](#requirements)
+[![License: AGPLv3](https://img.shields.io/badge/License-AGPLv3-blue)](#license)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
+
+**[⬇️ Download the latest release](https://github.com/burnersen/vault-player/releases/latest)** · **[🌐 Website](https://tech.burnersen.de/en/tools/vault-player-en/)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
+
+**English** · [Deutsch](README.de.md)
+
+*Free for everyone, at home or at work. Open source under the [AGPLv3](#license).*
+
+</div>
+
+> 💜 **Using vault-player and happy with it?** A ⭐ on GitHub is the easiest way to let me know,
+> and it does more than you'd think: stars are how other people find small projects like this one. Or
+> [tell me what you use it for](https://github.com/burnersen/vault-player/issues/new), I read every message.
+> Thanks for being here!
+
+---
+
+## ⚡ 30 seconds, no manual
+
+1. Download `vault-player-install.php` from the [latest release](https://github.com/burnersen/vault-player/releases/latest).
+2. Upload it into an empty folder of your web space and open it in the browser.
+3. Click "Install now", then create the first account. It is the administrator.
+4. On your CryptBridge server run `sudo cryptbridge player add`, type the address of this web player and paste the pairing code it shows into *Menu > Servers > Add a server*. Your vaults appear at once.
+
+An update works the same way: upload the new installer into the same folder and open it. Your data stays untouched.
+
+## ✨ What it does
+
+- **Plays your films in the browser**, straight from your CryptBridge server: no app, no download, no film goes through the web space. Jump anywhere in the film at once, full screen, picture in picture.
+- **On the iPhone and iPad too**: made for small screens and touch, plays inline, can be added to the home screen. It tells you plainly when a file cannot play there (MKV, AC-3 sound) and turns it into MP4 with one click.
+- **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished.
+- **Subtitles** next to the film (`Film.srt`, `Film.vtt`, `Film.de.srt`) are shown by themselves.
+- **Two kinds of accounts**: users only watch; administrators also create folders, rename, move, upload (large files in parts, an interrupted upload goes on where it stopped) and delete.
+- **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days.
+- **Cut films without loss of quality**: mark the parts to keep or to remove, the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
+- **Several servers** in one web player, and German or English, light or dark, switchable at any time.
+- **Your data stays yours:** nothing is loaded from other servers, no tracking. The browser talks only to this web player and to your own CryptBridge server.
+
+## 🖥️ Two ways to run it
+
+| | On web space of yours | Right on the CryptBridge server |
+|---|---|---|
+| Address | for example `https://player.example.org` | `https://your-server` |
+| You need | web space with PHP 7.4+ and pdo_sqlite | nothing more |
+| Install | upload `vault-player-install.php` and open it | `sudo cryptbridge player web` on the server |
+| Pairing | `sudo cryptbridge player add` on the server, paste the code | none, it pairs itself |
+| Update | upload the new installer | `sudo cryptbridge player web` again |
+
+**On the server itself**, the command downloads the latest release (checked against `SHA256SUMS.txt`), installs PHP-FPM and serves the web player at `https://your-server/.web/`; a browser that opens `https://your-server` lands there, video players such as Infuse keep using WebDAV at the same address. Create the first account right after the command: the first account is the administrator.
+
+## ▶️ What plays
+
+The browser decides. As a rule of thumb:
+
+| | Chrome, Edge (PC, Android) | Firefox | Safari (Mac), every browser on iPhone and iPad |
+|---|---|---|---|
+| MP4 / MOV with H.264 | ✅ | ✅ | ✅ |
+| MP4 with H.265 (HEVC) | ✅ (with hardware support) | ✅ on Windows with hardware support | ✅ |
+| AV1, VP9, WebM | ✅ | ✅ | ✅ on newer devices |
+| MKV | ✅ | ✅ | ❌ convert to MP4 |
+| AC-3 / DTS sound | ❌ mostly | ❌ | AC-3 ✅, DTS ❌ |
+
+Before a film starts, the player checks the file and says which part your browser cannot play. *Convert to MP4* keeps the picture as it is and converts only sound that the browser cannot play into AAC.
+
+## 🔒 Security
+
+- **The web player holds no password of your server.** Pairing gives it a key of its own (stored encrypted with the secret of this installation). With it, the web player signs passes for the signed-in account: 6 hours for watching, 15 minutes for changing files. The browser shows them to the server, which checks every request.
+- **Changing files needs two yeses**: an administrator account here **and** a pairing that allows it on the server (`sudo cryptbridge player admin ADDRESS off` makes this web player read-only at once).
+- The server answers only pages it is paired with, counts forged passes for fail2ban like wrong passwords, never shows anything outside its vaults (not even through links) and removes the passes from its log.
+- Passwords are stored only as `password_hash`, sessions only as a checksum of their token. A brake slows down anyone who guesses passwords. It stores no addresses, only keyed checksums, gone after a day.
+- Every change needs the token of the session. The pages run only their own scripts (strict Content-Security-Policy that names your servers and nothing else).
+- Everything secret lives in `data/`, locked against access from outside, with random file names in case a server ignores `.htaccess` (nginx).
+
+## 📁 Where the files live
+
+| What | Where |
+|---|---|
+| Program | `index.php` and `app/` (replaced by every update) |
+| Data, settings, database | `data/` (never touched by an update; back it up): accounts, paired servers, where everyone stopped watching |
+| Log | `data/logs/app.log`, at most 2 MB, three older parts are kept |
+
+## 💻 Requirements
+
+PHP 7.4 or newer with `pdo_sqlite` and `openssl` (on almost every web space), and a [CryptBridge](https://github.com/burnersen/CryptBridge) Linux server, version 0.17.0 or newer, with its vaults. Cutting and converting need ffmpeg on that server; CryptBridge installs it. Apache reads the shipped `.htaccess` files; on nginx deny access to `app/` and `data/` in the server settings. HTTPS strongly recommended.
+
+## 🔧 Building it yourself
+
+```
+php tests/run.php                    # all tests, nothing to install
+php tools/build-release.php 1.2.3    # dist/vault-player-install.php and dist/vault-player.zip
+```
+
+A copy from Git calls itself version `dev`; releases get their version from the tag.
+
+## 📜 License
+
+AGPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work. If you run a changed version for others over the network, you have to offer them its source code.
+
+## 💬 Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/vault-player/issues). Please say what you did, what happened, and the lines of `data/logs/app.log` from that moment.

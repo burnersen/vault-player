@@ -1,0 +1,45 @@
+# vault-player (https://github.com/burnersen/vault-player)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Checks on every push and pull request (06, T1, T13): syntax of every PHP
+# file and all tests, on the oldest PHP the program promises and on a new
+# one, in the official PHP images (no third party action). Plus the texts of
+# the user interface and the page script. Publishes nothing.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.4']
+    container: php:${{ matrix.php }}-cli
+    steps:
+      - uses: actions/checkout@v7
+      - name: syntax of every PHP file
+        run: |
+          set -e
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: tests
+        run: php tests/run.php
+      - name: texts of the user interface
+        run: php tools/check-strings.php
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: syntax of the page script
+        run: node --check app/assets/app.js

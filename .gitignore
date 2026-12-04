@@ -1,0 +1,22 @@
+# --- secrets and user data: never into Git (08, S1) ---
+/data/
+.env
+*.key
+*.pem
+*.sqlite
+*.sqlite-*
+*.db
+config.local.php
+
+# --- built files ---
+/dist/
+
+# --- private notes (09, D9) ---
+/_notes/
+
+# --- editors and systems ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
