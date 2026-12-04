@@ -39,6 +39,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Auch auf iPhone und iPad**: gemacht für kleine Bildschirme und Touch, spielt in der Seite, lässt sich auf den Home-Bildschirm legen. Sagt klar, wenn eine Datei dort nicht läuft (MKV, AC-3-Ton), und macht mit einem Klick ein MP4 daraus.
 - **Weiterschauen**: jedes Konto merkt sich, wo es aufgehört hat, auf jedem Gerät; die Startseite zeigt die angefangenen Filme.
 - **Untertitel** neben dem Film (`Film.srt`, `Film.vtt`, `Film.de.srt`) erscheinen von selbst.
+- **Ordner so, wie du sie magst**: Liste, kompakte Tabelle oder große Kacheln, sortiert nach Name, Datum, Größe oder Dateityp; Ordner bleiben oben und "Folge 2" kommt vor "Folge 10". Jedes Gerät merkt sich deine Wahl.
 - **Zwei Arten von Konten**: Nutzer schauen nur; Administratoren legen auch Ordner an, benennen um, verschieben, laden hoch (große Dateien in Teilen, ein abgebrochener Upload macht dort weiter, wo er stand) und löschen.
 - **Du bestimmst, was jedes Konto sieht**: Ordner und einzelne Filme pro Konto anhaken, alles was es gibt oder nichts. Ein angehakter Ordner bringt seine Filme mit, auch neue; ein Ordner, der später entsteht, bleibt verborgen, bis du ihn anhakst. Umbenennen und Verschieben behalten die Haken. Neue Konten sehen nichts, bis du es festlegst.
 - **Ein falscher Klick kostet nichts**: Löschen verschiebt in einen Papierkorb im Tresor, von dort lässt sich alles zurückholen; der Server leert ihn nach 30 Tagen.

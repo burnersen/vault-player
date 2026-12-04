@@ -41,6 +41,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **On the iPhone and iPad too**: made for small screens and touch, plays inline, can be added to the home screen. It tells you plainly when a file cannot play there (MKV, AC-3 sound) and turns it into MP4 with one click.
 - **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished.
 - **Subtitles** next to the film (`Film.srt`, `Film.vtt`, `Film.de.srt`) are shown by themselves.
+- **Your folders your way**: list, compact table or big tiles, sorted by name, date, size or type; folders stay on top and "Episode 2" comes before "Episode 10". Every device keeps your choice.
 - **Two kinds of accounts**: users only watch; administrators also create folders, rename, move, upload (large files in parts, an interrupted upload goes on where it stopped) and delete.
 - **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
 - **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days.

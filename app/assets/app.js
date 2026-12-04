@@ -114,6 +114,13 @@
     return unix ? new Date(unix * 1000).toLocaleDateString(document.documentElement.lang || undefined) : "";
   }
 
+  // Order and view of a folder: browse.js.
+  const browse = VaultBrowse({ T, h, button, kindOf, size, date });
+  const redrawFolder = () => {
+    renderToolbar();
+    renderEntries();
+  };
+
   const join = (dir, name) => (dir === "/" ? "" : dir) + "/" + name;
   const parent = (path) => path.replace(/\/[^/]*$/, "") || "/";
   const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
@@ -267,6 +274,7 @@
     }
     el("filter").value = "";
     el("entries").replaceChildren();
+    el("entries").className = "entries";
     el("toolbar").hidden = true;
     renderCrumbs();
     renderContinue();
@@ -358,38 +366,41 @@
     });
   }
 
+  /** Over the folder: the buttons to change it (administrators, inside a vault), then order and view. */
   function renderToolbar() {
     const bar = el("toolbar");
     bar.replaceChildren();
-    const inVault = here.path !== "/";
-    if (!canChange(here.server) || !inVault) {
-      bar.hidden = true;
-      return;
+    if (canChange(here.server) && here.path !== "/") {
+      const acts = h("div", "tool-actions");
+      acts.append(button("ghost", T("New folder"), newFolder));
+      const upload = document.createElement("input");
+      upload.type = "file";
+      upload.multiple = true;
+      upload.hidden = true;
+      upload.addEventListener("change", () => {
+        uploadFiles(here.server, here.path, [...upload.files]);
+        upload.value = "";
+      });
+      acts.append(upload, button("ghost", T("Upload"), () => upload.click()));
+      acts.append(button("ghost", T("Trash"), () => trashDialog(here.server, "/" + here.path.split("/")[1])));
+      bar.append(acts);
     }
-    bar.append(button("ghost", T("New folder"), newFolder));
-    const upload = document.createElement("input");
-    upload.type = "file";
-    upload.multiple = true;
-    upload.hidden = true;
-    upload.addEventListener("change", () => {
-      uploadFiles(here.server, here.path, [...upload.files]);
-      upload.value = "";
-    });
-    bar.append(upload, button("ghost", T("Upload"), () => upload.click()));
-    bar.append(button("ghost", T("Trash"), () => trashDialog(here.server, "/" + here.path.split("/")[1])));
-    bar.hidden = false;
+    if (entries.length) bar.append(browse.controls(redrawFolder));
+    bar.hidden = !bar.childElementCount;
   }
 
   function renderEntries() {
     const list = el("entries");
     list.replaceChildren();
+    list.className = "entries view-" + browse.view();
     const filter = el("filter").value.trim().toLowerCase();
-    entries.filter((e) => !filter || e.name.toLowerCase().includes(filter)).forEach((e) => {
-      const kind = kindOf(e);
+    const shown = browse.sorted(entries).filter((e) => !filter || e.name.toLowerCase().includes(filter));
+    if (shown.length && browse.view() === "compact") list.append(browse.head(redrawFolder));
+    shown.forEach((e) => {
       const li = h("li", "entry");
       const open = button("entry-main", "", () => openEntry(e));
-      const meta = e.dir ? "" : [size(e.size), date(e.mtime)].filter(Boolean).join(" · ");
-      open.append(h("span", "icon icon-" + kind, ""), h("span", "entry-name", e.name), h("span", "entry-meta", meta));
+      open.append(...browse.face(e, kindOf(e)));
+      open.title = e.name;
       li.append(open);
       const p = progress.get(here.server + "|" + e.path);
       if (p && VaultViewer.unfinished(p.pos, p.dur)) {
