@@ -237,4 +237,10 @@ return [
     'nothing' => 'nichts',
     '{0} ticked' => '{0} angehakt',
     'Comes with its film.' => 'Kommt mit dem Film.',
+    'Position in the film' => 'Stelle im Film',
+    'Set a start and an end below. A tap on the bar jumps there.' => 'Unten Anfang und Ende setzen. Ein Tipp auf die Leiste springt dorthin.',
+    'Green stays, red goes.' => 'Grün bleibt, Rot fliegt raus.',
+    'Red goes, green stays.' => 'Rot fliegt raus, Grün bleibt.',
+    'Start of part {0}' => 'Anfang von Teil {0}',
+    'End of part {0}' => 'Ende von Teil {0}',
 ];

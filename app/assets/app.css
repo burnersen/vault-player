@@ -265,9 +265,59 @@ audio.viewer-media { position: static; height: auto; width: min(700px, 92%); bac
 .cut-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
 .cut-list .time { width: 92px; font-family: var(--mono); padding: 4px 8px; }
 .cut select { max-width: 100%; }
+/* A long file name in a card: three lines at most, the whole name shows in the player. */
+.continue-card .entry-name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* The cut bar: the whole film, green stays, red goes, handles to drag, a line where the film is. */
+.cut-bar { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 14px 0 4px; }
+.cut-track { position: relative; height: 40px; border-radius: 8px; background: var(--border); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cut-track:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.cut-track.has-parts { background: repeating-linear-gradient(135deg, rgba(179, 38, 30, .7) 0 7px, rgba(179, 38, 30, .4) 7px 14px); }
+.cut-layer { position: absolute; inset: 0; pointer-events: none; }
+.cut-kept { position: absolute; top: 0; bottom: 0; background: var(--ok); border-radius: 6px; }
+.cut-mark { position: absolute; top: -3px; bottom: -3px; border: 2px solid var(--navy); border-radius: 7px; }
+.cut-handle { position: absolute; top: -5px; bottom: -5px; width: 16px; margin-left: -8px; padding: 0; background: var(--amber); border: 2px solid #1c3f78; border-radius: 6px; cursor: ew-resize; pointer-events: auto; touch-action: none; box-shadow: var(--shadow); }
+.cut-handle.start { left: 0; }
+.cut-handle.end { left: 100%; }
+.cut-handle.dragging, .cut-handle:focus-visible { outline: 3px solid var(--navy-2); outline-offset: 1px; }
+.cut-pending { position: absolute; top: 0; bottom: 0; background: rgba(255, 196, 0, .45); border-right: 3px solid var(--amber); pointer-events: none; }
+.cut-pending.from-start { border-right: 0; border-left: 3px solid var(--amber); }
+.cut-pending[hidden] { display: none; }
+.cut-playhead { position: absolute; top: -7px; bottom: -7px; width: 3px; margin-left: -1.5px; background: var(--fg); border-radius: 2px; pointer-events: none; }
+.cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.cut-tip[hidden] { display: none; }
+.cut-scale { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
+.cut-now { color: var(--fg); font-weight: 700; }
+.cut-legend { flex: 1; text-align: center; font-family: var(--font); }
+
 @media (max-width: 700px) {
   .entry-main { grid-template-columns: 30px 1fr; }
   .entry-meta { grid-column: 2; white-space: normal; }
+  .entry-meta:empty { display: none; }
+  /* A card has no icon column: name and place stay one under the other, over the full width. */
+  .continue-card .entry-main { grid-template-columns: 1fr; }
+  .continue-card .entry-meta { grid-column: 1; }
+  /* Continue watching: one row of cards to swipe instead of a long stack. */
+  #continue .cards { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin-left: calc(-1 * max(20px, env(safe-area-inset-left))); margin-right: calc(-1 * max(20px, env(safe-area-inset-right)));
+    padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); scroll-padding-left: max(20px, env(safe-area-inset-left)); -webkit-overflow-scrolling: touch; }
+  .continue-card { flex: 0 0 78%; max-width: 320px; scroll-snap-align: start; padding: 12px 14px; }
+  #continue h2 { margin-bottom: 0; }
+  /* The top bar in two rows: name and buttons, then the search. */
+  .topbar { gap: 8px 10px; padding-bottom: 10px; flex-wrap: wrap; }
+  .brand { min-width: 0; flex: 1 1 0; overflow: hidden; gap: 8px; } /* basis 0: the buttons stay in its row, the name gives way */
+  .brand-name { white-space: nowrap; }
+  .brand-tag { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar .actions { flex-wrap: nowrap; flex: none; gap: 5px; }
+  .topbar .tool { padding: 8px 11px; font-size: 13.5px; }
+  .topbar .lang a, .topbar .lang button { padding: 7px 9px; }
+  .search { min-width: 0; }
+  #toolbar { gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
+  #toolbar .ghost { padding: 8px 12px; font-size: 14px; white-space: nowrap; flex: none; }
+  .cut-track { height: 48px; }
+  .cut-handle { width: 24px; margin-left: -12px; }
+  .cut-scale { flex-wrap: wrap; }
+  .cut-now { flex: 1; text-align: center; }
+  .cut-legend { order: 4; flex-basis: 100%; text-align: left; }
 }
 
 /* phones and tablets: room for the notch and the home bar, fingers instead of a mouse */

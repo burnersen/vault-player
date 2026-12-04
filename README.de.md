@@ -42,7 +42,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Zwei Arten von Konten**: Nutzer schauen nur; Administratoren legen auch Ordner an, benennen um, verschieben, laden hoch (große Dateien in Teilen, ein abgebrochener Upload macht dort weiter, wo er stand) und löschen.
 - **Du bestimmst, was jedes Konto sieht**: Ordner und einzelne Filme pro Konto anhaken, alles was es gibt oder nichts. Ein angehakter Ordner bringt seine Filme mit, auch neue; ein Ordner, der später entsteht, bleibt verborgen, bis du ihn anhakst. Umbenennen und Verschieben behalten die Haken. Neue Konten sehen nichts, bis du es festlegst.
 - **Ein falscher Klick kostet nichts**: Löschen verschiebt in einen Papierkorb im Tresor, von dort lässt sich alles zurückholen; der Server leert ihn nach 30 Tagen.
-- **Filme schneiden ohne Qualitätsverlust**: Teile zum Behalten oder Entfernen markieren, der Server schneidet mit ffmpeg (ohne neu zu kodieren, in Sekunden) und speichert `Film-cut.mp4`; das Original kann gleich in den Papierkorb. **MKV zu MP4** genauso mit einem Klick.
+- **Filme schneiden ohne Qualitätsverlust**: Teile zum Behalten oder Entfernen markieren und auf einer Leiste unter dem Film sehen (Grün bleibt, Rot fliegt raus, Ränder ziehen, Tippen springt hin), der Server schneidet mit ffmpeg (ohne neu zu kodieren, in Sekunden) und speichert `Film-cut.mp4`; das Original kann gleich in den Papierkorb. **MKV zu MP4** genauso mit einem Klick.
 - **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell oder dunkel, jederzeit umschaltbar.
 - **Deine Daten bleiben deine:** nichts wird von fremden Servern geladen, kein Tracking. Der Browser spricht nur mit diesem Web-Player und mit deinem eigenen CryptBridge-Server.
 

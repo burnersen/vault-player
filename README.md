@@ -44,7 +44,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **Two kinds of accounts**: users only watch; administrators also create folders, rename, move, upload (large files in parts, an interrupted upload goes on where it stopped) and delete.
 - **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
 - **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days.
-- **Cut films without loss of quality**: mark the parts to keep or to remove, the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
+- **Cut films without loss of quality**: mark the parts to keep or to remove and see them on a bar under the film (green stays, red goes, drag the edges, tap to jump), the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
 - **Several servers** in one web player, and German or English, light or dark, switchable at any time.
 - **Your data stays yours:** nothing is loaded from other servers, no tracking. The browser talks only to this web player and to your own CryptBridge server.
 

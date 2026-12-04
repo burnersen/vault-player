@@ -373,8 +373,197 @@ window.VaultViewer = (function () {
       return;
     }
     if (!state.cut) state.cut = { segments: [], start: null, mode: "keep" };
+    if (!state.tl) state.tl = makeTimeline(state);
     renderCut(state);
     panel.hidden = false;
+  }
+
+  /* --- the cut bar: the whole film, what stays and what goes ------------- */
+
+  const length = (state) => state.media.duration || state.duration || 0;
+
+  /**
+   * A bar over the whole length of the film under the video: what stays is
+   * green, what goes is red, the marked parts have handles to drag, a line
+   * shows where the film is. A click or a drag on the bar seeks. Built once
+   * per viewer and kept, so a drag survives a new drawing of the panel.
+   */
+  function makeTimeline(state) {
+    const T = state.ctx.T, media = state.media;
+    const tl = {};
+    tl.el = h("div", "cut-bar");
+    tl.track = h("div", "cut-track");
+    tl.track.tabIndex = 0;
+    tl.track.setAttribute("role", "slider");
+    tl.track.setAttribute("aria-label", T("Position in the film"));
+    tl.kept = h("div", "cut-layer");
+    tl.marks = h("div", "cut-layer");
+    tl.pending = h("div", "cut-pending");
+    tl.playhead = h("div", "cut-playhead");
+    tl.tip = h("div", "cut-tip");
+    tl.tip.hidden = true;
+    tl.track.append(tl.kept, tl.pending, tl.marks, tl.playhead, tl.tip);
+    tl.left = h("span", "", clock(0));
+    tl.now = h("span", "cut-now", "");
+    tl.right = h("span", "", "");
+    tl.legend = h("span", "cut-legend");
+    tl.el.append(tl.track, h("div", "cut-scale", null, tl.left, tl.now, tl.legend, tl.right));
+
+    const timeAt = (clientX) => {
+      const r = tl.track.getBoundingClientRect();
+      const f = Math.min(1, Math.max(0, (clientX - r.left) / Math.max(1, r.width)));
+      return Math.round(f * length(state) * 10) / 10;
+    };
+    const seek = (t) => {
+      if (typeof media.fastSeek === "function" && Math.abs(media.currentTime - t) > 5) media.fastSeek(t);
+      else media.currentTime = t;
+      drawPlayhead(state, t);
+    };
+    // A click or a drag on the bar: the film follows.
+    tl.track.addEventListener("pointerdown", (ev) => {
+      if (ev.target.closest(".cut-handle") || !length(state)) return;
+      ev.preventDefault();
+      tl.track.setPointerCapture(ev.pointerId);
+      seek(timeAt(ev.clientX));
+      const move = (e) => seek(timeAt(e.clientX));
+      const up = () => {
+        tl.track.removeEventListener("pointermove", move);
+        tl.track.removeEventListener("pointerup", up);
+        tl.track.removeEventListener("pointercancel", up);
+      };
+      tl.track.addEventListener("pointermove", move);
+      tl.track.addEventListener("pointerup", up);
+      tl.track.addEventListener("pointercancel", up);
+    });
+    tl.track.addEventListener("keydown", (ev) => {
+      const step = ev.shiftKey ? 30 : 5;
+      if (ev.key === "ArrowLeft") seek(Math.max(0, media.currentTime - step));
+      else if (ev.key === "ArrowRight") seek(Math.min(length(state), media.currentTime + step));
+      else return;
+      ev.preventDefault();
+    });
+    tl.seek = seek;
+    tl.timeAt = timeAt;
+    ["timeupdate", "seeking", "loadedmetadata", "durationchange"].forEach((n) => media.addEventListener(n, () => {
+      if (state.tl && !state.overlay.querySelector(".cut").hidden) drawPlayhead(state);
+    }));
+    return tl;
+  }
+
+  /** Where a time is on the bar, in percent. */
+  function pct(state, t) {
+    const d = length(state);
+    return d ? Math.min(100, Math.max(0, (t / d) * 100)) : 0;
+  }
+
+  function drawPlayhead(state, at) {
+    const tl = state.tl, cut = state.cut;
+    const t = at === undefined ? state.media.currentTime : at;
+    tl.playhead.style.left = pct(state, t) + "%";
+    tl.track.setAttribute("aria-valuetext", clock(t));
+    tl.now.textContent = clock(t);
+    tl.right.textContent = clock(length(state));
+    // A start is set: the part grows from there to where the film is now.
+    if (cut.start === null) {
+      tl.pending.hidden = true;
+    } else {
+      const a = Math.min(cut.start, t), b = Math.max(cut.start, t);
+      tl.pending.hidden = false;
+      tl.pending.style.left = pct(state, a) + "%";
+      tl.pending.style.width = Math.max(0.4, pct(state, b) - pct(state, a)) + "%";
+      tl.pending.classList.toggle("from-start", t >= cut.start);
+    }
+  }
+
+  /** Draws what stays, what goes and the handles of the marked parts. */
+  function drawTimeline(state) {
+    const tl = state.tl, cut = state.cut, T = state.ctx.T;
+    const segs = cut.segments;
+    tl.track.classList.toggle("has-parts", segs.length > 0);
+    tl.track.classList.toggle("drop", cut.mode === "drop");
+    tl.legend.textContent = !segs.length ? T("Set a start and an end below. A tap on the bar jumps there.")
+      : cut.mode === "keep" ? T("Green stays, red goes.") : T("Red goes, green stays.");
+
+    const kept = segs.length ? keptParts(state) : [];
+    while (tl.kept.children.length > kept.length) tl.kept.lastChild.remove();
+    while (tl.kept.children.length < kept.length) tl.kept.append(h("div", "cut-kept"));
+    kept.forEach(([a, b], i) => {
+      const el = tl.kept.children[i];
+      el.style.left = pct(state, a) + "%";
+      el.style.width = Math.max(0.3, pct(state, b) - pct(state, a)) + "%";
+    });
+
+    // The marked parts are rebuilt only when their number changes: a handle being dragged stays the same element.
+    if (tl.marks.children.length !== segs.length) {
+      tl.marks.replaceChildren();
+      segs.forEach((_, i) => {
+        const box = h("div", "cut-mark");
+        [0, 1].forEach((k) => {
+          const handle = h("button", "cut-handle " + (k ? "end" : "start"));
+          handle.type = "button";
+          handle.setAttribute("aria-label", k ? T("End of part {0}", i + 1) : T("Start of part {0}", i + 1));
+          handleDrag(state, handle, i, k);
+          box.append(handle);
+        });
+        tl.marks.append(box);
+      });
+    }
+    segs.forEach(([a, b], i) => {
+      const box = tl.marks.children[i];
+      box.style.left = pct(state, a) + "%";
+      box.style.width = Math.max(0.3, pct(state, b) - pct(state, a)) + "%";
+      box.title = clock(a) + " " + T("to") + " " + clock(b);
+    });
+    drawPlayhead(state);
+  }
+
+  /** Dragging the start (k = 0) or the end (k = 1) of part i; the film shows the frame there. */
+  function handleDrag(state, handle, i, k) {
+    const limits = () => {
+      const segs = state.cut.segments, seg = segs[i];
+      return k === 0
+        ? [i > 0 ? segs[i - 1][1] : 0, seg[1] - 0.5]
+        : [seg[0] + 0.5, i < segs.length - 1 ? segs[i + 1][0] : length(state)];
+    };
+    const set = (t) => {
+      const [lo, hi] = limits();
+      const v = Math.round(Math.min(hi, Math.max(lo, t)) * 10) / 10;
+      state.cut.segments[i][k] = v;
+      state.tl.seek(v);
+      state.tl.tip.hidden = false;
+      state.tl.tip.textContent = clock(v);
+      state.tl.tip.style.left = pct(state, v) + "%";
+      drawTimeline(state);
+    };
+    handle.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      handle.setPointerCapture(ev.pointerId);
+      handle.classList.add("dragging");
+      state.media.pause();
+      const move = (e) => set(state.tl.timeAt(e.clientX));
+      const up = () => {
+        handle.classList.remove("dragging");
+        state.tl.tip.hidden = true;
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        handle.removeEventListener("pointercancel", up);
+        renderCut(state); // the times in the list follow
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+      handle.addEventListener("pointercancel", up);
+    });
+    handle.addEventListener("keydown", (ev) => {
+      const step = ev.shiftKey ? 1 : 0.1;
+      if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+      ev.preventDefault();
+      set(state.cut.segments[i][k] + (ev.key === "ArrowLeft" ? -step : step));
+      state.tl.tip.hidden = true;
+      // The times in the list follow once the keys rest (the handle keeps the focus: the bar is not rebuilt).
+      clearTimeout(state.tl.later);
+      state.tl.later = setTimeout(() => { if (!state.closed) renderCut(state); }, 400);
+    });
   }
 
   function now(state) {
@@ -418,7 +607,7 @@ window.VaultViewer = (function () {
   function renderCut(state) {
     const ctx = state.ctx, T = ctx.T, cut = state.cut;
     const panel = state.overlay.querySelector(".cut");
-    panel.replaceChildren();
+    panel.replaceChildren(state.tl.el);
 
     const head = h("div", "row wrap between");
     head.append(h("strong", "", T("Cut without losing quality")));
@@ -457,9 +646,10 @@ window.VaultViewer = (function () {
             input.value = clock(seg[k]);
             return;
           }
-          seg[k] = v;
+          seg[k] = Math.min(length(state) || v, Math.max(0, v));
           if (seg[1] - seg[0] < 0.5) ctx.toast(T("The end must come after the start."), true);
-          renderSummary();
+          cut.segments.sort((a, b) => a[0] - b[0]);
+          renderCut(state);
         });
       });
       li.append(from, h("span", "", T("to")), to);
@@ -515,6 +705,7 @@ window.VaultViewer = (function () {
       const total = parts.reduce((s, [a, b]) => s + Math.max(0, b - a), 0);
       summary.textContent = parts.length ? T("Kept: {0} parts, {1} in all.", parts.length, clock(total)) : "";
       join.label.hidden = parts.length < 2;
+      drawTimeline(state);
     }
     renderSummary();
   }
