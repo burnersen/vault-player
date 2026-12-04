@@ -10,6 +10,7 @@ config.local.php
 
 # --- built files ---
 /dist/
+/extension/dist/
 
 # --- private notes (09, D9) ---
 /_notes/

@@ -91,6 +91,39 @@ jobs:
           php tools/build-release.php "$VERSION"   # tests/run.php checks that the version lands in index.php
           ls -l dist
 
+      # The browser extension (cookies.txt for the portal logins), same
+      # version. Chrome and Edge load the unpacked folder from the zip;
+      # Firefox needs a file signed by Mozilla (unlisted, for this release
+      # page only). Without the AMO keys in the repository's secrets there
+      # is only the unsigned zip, which Firefox loads until the next restart
+      # (about:debugging). After VideoCatcher's release.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: extension
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          numeric="${VERSION%%-*}"
+          node extension/extension_check.js
+          node extension/build.js "$numeric"
+          npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
+          (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/vault-player-cookies-chromium.zip" .)
+          (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/vault-player-cookies-firefox.zip" .)
+          if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
+            npx --yes web-ext@10.8.0 sign --source-dir extension/dist/firefox --channel unlisted \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/xpi"
+            cp "$RUNNER_TEMP"/xpi/*.xpi dist/vault-player-cookies-firefox.xpi
+          else
+            echo "::notice::Firefox extension not signed (dry run or no AMO keys)."
+          fi
+          # The checksums again, now with the extension.
+          (cd dist && sha256sum -- $(ls | grep -v '^SHA256SUMS.txt$') > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
       - name: keep the files of a dry run
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@v7

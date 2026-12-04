@@ -39,6 +39,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Auch auf iPhone und iPad**: gemacht für kleine Bildschirme und Touch, spielt in der Seite, lässt sich auf den Home-Bildschirm legen. Sagt klar, wenn eine Datei dort nicht läuft (MKV, AC-3-Ton), und macht mit einem Klick ein MP4 daraus.
 - **Weiterschauen**: jedes Konto merkt sich, wo es aufgehört hat, auf jedem Gerät; die Startseite zeigt die angefangenen Filme.
 - **Untertitel** neben dem Film (`Film.srt`, `Film.vtt`, `Film.de.srt`) erscheinen von selbst.
+- **Videos aus dem Netz laden** (Administratoren): die Adresse einer Videodatei oder einer Seite eines Videoportals einfügen, und dein Server lädt sie direkt in den Ordner, auch bei geschlossener Seite. Ankommen tut nur ein echtes Video ab 5 MB; ein misslungener Download hinterlässt nichts. Für Videos, die man nur angemeldet sieht, einmal den Login des Portals unter *Portal-Logins* speichern (siehe [die Browser-Erweiterung](#-browser-erweiterung-cookiestxt)). Braucht CryptBridge ab 0.18.0.
 - **Ordner so, wie du sie magst**: Liste, kompakte Tabelle oder große Kacheln, sortiert nach Name, Datum, Größe oder Dateityp; Ordner bleiben oben und "Folge 2" kommt vor "Folge 10". Jedes Gerät merkt sich deine Wahl.
 - **Zwei Arten von Konten**: Nutzer schauen nur; Administratoren legen auch Ordner an, benennen um, verschieben, laden hoch (große Dateien in Teilen, ein abgebrochener Upload macht dort weiter, wo er stand) und löschen.
 - **Du bestimmst, was jedes Konto sieht**: Ordner und einzelne Filme pro Konto anhaken, alles was es gibt oder nichts. Ein angehakter Ordner bringt seine Filme mit, auch neue; ein Ordner, der später entsteht, bleibt verborgen, bis du ihn anhakst. Umbenennen und Verschieben behalten die Haken. Neue Konten sehen nichts, bis du es festlegst.
@@ -83,6 +84,15 @@ Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein 
 - Jede Änderung braucht das Token der Sitzung. Die Seiten führen nur ihre eigenen Skripte aus (strenge Content-Security-Policy, die deine Server nennt und sonst nichts).
 - Alles Geheime liegt in `data/`, von außen gesperrt.
 
+## 🍪 Browser-Erweiterung: cookies.txt
+
+Für die *Portal-Logins* braucht der Server den Login eines Videoportals als `cookies.txt`. Die kleine Erweiterung von vault-player macht sie mit einem Klick, für die Seite des Tabs, auf dem du bist, und schickt nichts irgendwohin: du lädst die Datei selbst unter *Menü > Portal-Logins*.
+
+- **Chrome, Edge**: `vault-player-cookies-chromium.zip` aus dem [neuesten Release](https://github.com/burnersen/vault-player/releases/latest) laden, entpacken, `chrome://extensions` öffnen, *Entwicklermodus* an, *Entpackte Erweiterung laden*, den Ordner wählen.
+- **Firefox**: `vault-player-cookies-firefox.xpi` aus dem Release (von Mozilla signiert) öffnet sich mit einem Klick. Fehlt sie im Release, lädt `vault-player-cookies-firefox.zip` unter `about:debugging` bis zum nächsten Neustart.
+- Dann: beim Portal anmelden, auf das Keks-Symbol klicken, *cookies.txt speichern*. Die Datei ist wie ein Passwort: nach dem Laden löschen.
+- Jeder andere Exporter im Netscape-Format geht auch, zum Beispiel "Get cookies.txt LOCALLY".
+
 ## 📁 Wo die Dateien liegen
 
 | Was | Wo |
@@ -93,7 +103,7 @@ Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein 
 
 ## Voraussetzungen
 
-PHP 7.4 oder neuer mit `pdo_sqlite` und `openssl` (auf fast jedem Webspace) und ein [CryptBridge](https://github.com/burnersen/CryptBridge)-Linux-Server ab Version 0.17.0 mit seinen Tresoren. Schneiden und Umwandeln brauchen ffmpeg auf diesem Server; CryptBridge installiert es. Apache liest die mitgelieferten `.htaccess`. Unter nginx den Zugriff auf `app/` und `data/` in den Servereinstellungen sperren. HTTPS dringend empfohlen.
+PHP 7.4 oder neuer mit `pdo_sqlite` und `openssl` (auf fast jedem Webspace) und ein [CryptBridge](https://github.com/burnersen/CryptBridge)-Linux-Server ab Version 0.17.0 mit seinen Tresoren. Schneiden und Umwandeln brauchen ffmpeg auf diesem Server; CryptBridge installiert es. Laden aus dem Netz braucht CryptBridge ab 0.18.0 (mit yt-dlp für Videoportale, das es installiert). Apache liest die mitgelieferten `.htaccess`. Unter nginx den Zugriff auf `app/` und `data/` in den Servereinstellungen sperren. HTTPS dringend empfohlen.
 
 ## Lizenz
 

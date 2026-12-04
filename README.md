@@ -41,6 +41,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **On the iPhone and iPad too**: made for small screens and touch, plays inline, can be added to the home screen. It tells you plainly when a file cannot play there (MKV, AC-3 sound) and turns it into MP4 with one click.
 - **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished.
 - **Subtitles** next to the film (`Film.srt`, `Film.vtt`, `Film.de.srt`) are shown by themselves.
+- **Load videos from the internet** (administrators): paste the address of a video file or of a page of a video portal, and your server loads it straight into the folder, also with the page closed. Only a real video of at least 5 MB arrives; a failed download leaves nothing behind. For videos you only see when logged in, save the portal's login once under *Portal logins* (see [the browser extension](#-browser-extension-cookiestxt)). Needs CryptBridge 0.18.0 or newer.
 - **Your folders your way**: list, compact table or big tiles, sorted by name, date, size or type; folders stay on top and "Episode 2" comes before "Episode 10". Every device keeps your choice.
 - **Two kinds of accounts**: users only watch; administrators also create folders, rename, move, upload (large files in parts, an interrupted upload goes on where it stopped) and delete.
 - **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
@@ -85,6 +86,15 @@ Before a film starts, the player checks the file and says which part your browse
 - Every change needs the token of the session. The pages run only their own scripts (strict Content-Security-Policy that names your servers and nothing else).
 - Everything secret lives in `data/`, locked against access from outside, with random file names in case a server ignores `.htaccess` (nginx).
 
+## 🍪 Browser extension: cookies.txt
+
+For *Portal logins* the server needs the login of a video portal as a `cookies.txt`. The small extension of vault-player makes it with one click, for the site of the tab you are on, and sends nothing anywhere: you load the file yourself under *Menu > Portal logins*.
+
+- **Chrome, Edge**: download `vault-player-cookies-chromium.zip` from the [latest release](https://github.com/burnersen/vault-player/releases/latest), unpack it, open `chrome://extensions`, switch on *Developer mode*, *Load unpacked*, choose the folder.
+- **Firefox**: `vault-player-cookies-firefox.xpi` from the release (signed by Mozilla) opens with a click. Without it in a release, `vault-player-cookies-firefox.zip` loads under `about:debugging` until the next restart.
+- Then: log in to the portal, click the cookie icon, *Save cookies.txt*. The file is like a password: delete it after loading.
+- Any other exporter of the Netscape format works too, for example "Get cookies.txt LOCALLY".
+
 ## 📁 Where the files live
 
 | What | Where |
@@ -95,13 +105,15 @@ Before a film starts, the player checks the file and says which part your browse
 
 ## 💻 Requirements
 
-PHP 7.4 or newer with `pdo_sqlite` and `openssl` (on almost every web space), and a [CryptBridge](https://github.com/burnersen/CryptBridge) Linux server, version 0.17.0 or newer, with its vaults. Cutting and converting need ffmpeg on that server; CryptBridge installs it. Apache reads the shipped `.htaccess` files; on nginx deny access to `app/` and `data/` in the server settings. HTTPS strongly recommended.
+PHP 7.4 or newer with `pdo_sqlite` and `openssl` (on almost every web space), and a [CryptBridge](https://github.com/burnersen/CryptBridge) Linux server, version 0.17.0 or newer, with its vaults. Cutting and converting need ffmpeg on that server; CryptBridge installs it. Loading from the internet needs CryptBridge 0.18.0 or newer (with yt-dlp for video portals, which it installs). Apache reads the shipped `.htaccess` files; on nginx deny access to `app/` and `data/` in the server settings. HTTPS strongly recommended.
 
 ## 🔧 Building it yourself
 
 ```
 php tests/run.php                    # all tests, nothing to install
 php tools/build-release.php 1.2.3    # dist/vault-player-install.php and dist/vault-player.zip
+node extension/extension_check.js    # checks of the browser extension
+node extension/build.js 1.2.3        # extension/dist/chromium and extension/dist/firefox
 ```
 
 A copy from Git calls itself version `dev`; releases get their version from the tag.

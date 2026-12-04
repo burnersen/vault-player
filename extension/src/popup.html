@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- vault-player (https://github.com/burnersen/vault-player)
+     Copyright (C) 2026 burnersen
+     SPDX-License-Identifier: AGPL-3.0-only -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="wordmark">vault-player</span>
+    <span class="tag" data-i18n="tag"></span>
+  </header>
+
+  <main>
+    <section id="no-site" hidden>
+      <p data-i18n="noSite"></p>
+    </section>
+
+    <section id="site-part" hidden>
+      <p class="site"><span data-i18n="siteLabel"></span> <strong id="site"></strong></p>
+      <button id="save" type="button" class="primary" data-i18n="save"></button>
+      <button id="copy" type="button" class="ghost" data-i18n="copy"></button>
+      <p id="result" class="result" hidden></p>
+      <p class="hint" data-i18n="how"></p>
+      <p class="warn" data-i18n="secret"></p>
+    </section>
+  </main>
+
+  <script src="cookies.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

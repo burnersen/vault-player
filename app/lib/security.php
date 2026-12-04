@@ -106,6 +106,7 @@ function appServeAsset(string $f): void
         'viewer.js' => 'text/javascript; charset=utf-8',
         'settings.js' => 'text/javascript; charset=utf-8',
         'browse.js' => 'text/javascript; charset=utf-8',
+        'fetch.js' => 'text/javascript; charset=utf-8',
     ];
     if (!isset($types[$f]) || !is_file(APP_DIR . '/assets/' . $f)) {
         http_response_code(404);

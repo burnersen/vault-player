@@ -173,12 +173,40 @@
     "wrong signature": T("The server does not accept the key of this player. Pair it again with a new code."),
     "ffmpeg is not installed": T("ffmpeg is missing on the server. On the server: sudo cryptbridge player on"),
     "cannot move there": T("It cannot be moved there."),
+    "choose a folder in a vault": T("Open a folder in a vault first."),
+    "invalid address": T("This is not a valid address."),
+    "only http and https addresses can be loaded": T("Only addresses with https:// or http:// can be loaded."),
+    "addresses in the own network are not loaded": T("Addresses in your own network are not loaded, only from the internet."),
+    "the site of this address is not known (check the address)": T("The site of this address is not known. Please check the address."),
+    "the download is smaller than 5 MB, so it did not work (deleted)": T("The download was smaller than 5 MB, so it did not work. It was deleted."),
+    "the download is no video (deleted)": T("The download is no video. It was deleted."),
+    "the download broke off": T("The download broke off. Nothing was kept, please try again."),
+    "the site only shows this video to logged-in users": T("The site shows this video only to logged-in users. Save your login under Menu, Portal logins, and try again."),
+    "the video is protected against copying (DRM)": T("The video is protected against copying (DRM) and cannot be loaded."),
+    "the video is not available in the country of the server": T("The video is not available in the country of your server."),
+    "no video found at this address": T("No video was found at this address."),
+    "the video is gone or the address is wrong": T("The video is gone or the address is wrong."),
+    "the job is still running: stop it first": T("The job is still running. Stop it first."),
+    "this server keeps no logins (update CryptBridge)": T("This server keeps no logins yet. Update CryptBridge on the server."),
+    "no cookies found: export them as cookies.txt (Netscape format)": T("No cookies found in it. Export them as cookies.txt (Netscape format)."),
   };
 
-  function serverError(status, reason) {
+  /** A reason of the server in words of the page's language, or null if there are none for it. */
+  function reasonText(reason) {
+    reason = reason || "";
     if (REASONS[reason]) return REASONS[reason];
-    if (/^not enough free disk space/.test(reason || "")) return T("The server has not enough free disk space for this job.");
-    return T("The server refused: {0}", reason || status);
+    if (/^not enough free disk space/.test(reason)) return T("The server has not enough free disk space for this job.");
+    if (/^the address is a web page/.test(reason)) return T("The address is a web page, not a video file. For video portals the server needs yt-dlp: sudo cryptbridge player tools");
+    if (/^the site answered /.test(reason)) return T("The site refused: {0}", reason.slice(18));
+    if (/^the site did not answer/.test(reason)) return T("The site did not answer. Please check the address.");
+    if (/^the download broke off/.test(reason)) return REASONS["the download broke off"];
+    if (reason === "cancelled") return T("cancelled");
+    if (reason === "original moved to the trash") return T("The original is in the trash now.");
+    return null;
+  }
+
+  function serverError(status, reason) {
+    return reasonText(reason) || T("The server refused: {0}", reason || status);
   }
 
   /** A request to the player service of a server. Gives the JSON answer. */
@@ -382,6 +410,7 @@
         upload.value = "";
       });
       acts.append(upload, button("ghost", T("Upload"), () => upload.click()));
+      acts.append(button("ghost", T("Load from the internet"), () => fetcher.fetchDialog(here.server, here.path)));
       acts.append(button("ghost", T("Trash"), () => trashDialog(here.server, "/" + here.path.split("/")[1])));
       bar.append(acts);
     }
@@ -778,6 +807,8 @@
   async function startJob(serverId, kind, path, params) {
     const answer = await srv(serverId, "a", "POST", "/v1/job", Object.assign({ kind, path }, params));
     jobServers.add(serverId);
+    // Known as waiting at once: a job that ends before the next look still says how it ended.
+    if (answer.job) jobs.push(Object.assign(answer.job, { server: serverId }));
     pollJobs();
     return answer;
   }
@@ -798,7 +829,7 @@
     jobs.forEach((j) => {
       const was = before.get(j.server + j.id);
       if (was && was !== j.state && (j.state === "done" || j.state === "failed")) {
-        toast(j.state === "done" ? T("Done: {0}", (j.result || []).map(baseName).join(", ")) : T("Failed: {0}", j.message), j.state === "failed");
+        toast(j.state === "done" ? T("Done: {0}", (j.result || []).map(baseName).join(", ")) : T("Failed: {0}", reasonText(j.message) || j.message), j.state === "failed");
         if (here.server === j.server && j.state === "done") show();
       }
     });
@@ -811,16 +842,24 @@
   }
 
   let jobsBox = null;
+  const ACTIVE = ["waiting", "running", "copying"];
+  function forgetJob(serverId, body) {
+    return srv(serverId, "a", "POST", "/v1/job/forget", body).then(pollJobs).catch((e) => toast(e.message, true));
+  }
+
   function renderJobs() {
     const STATES = { waiting: T("waiting"), running: T("running"), copying: T("saving into the vault"), done: T("done"),
       failed: T("failed"), cancelled: T("cancelled") };
+    const WHAT = { cut: T("Cut"), remux: T("Convert to MP4"), fetch: T("Load from the internet") };
     jobsBox.replaceChildren();
     if (!jobs.length) jobsBox.append(h("li", "muted", T("No jobs yet.")));
     jobs.forEach((j) => {
       const li = h("li", "trash-row");
-      const what = j.kind === "cut" ? T("Cut") : T("Convert to MP4");
-      const text = h("div", "", null, h("strong", "selectable", baseName(j.path)),
-        h("div", "hint", what + " · " + (STATES[j.state] || j.state) + (j.message ? " · " + j.message : "")));
+      // A download shows what it brought, or where it comes from and where it goes.
+      const title = j.kind === "fetch" ? ((j.result || []).map(baseName).join(", ") || j.source || "?") : baseName(j.path);
+      const what = (WHAT[j.kind] || j.kind) + (j.kind === "fetch" ? " " + T("into {0}", j.path) : "");
+      const text = h("div", "", null, h("strong", "selectable", title),
+        h("div", "hint", what + " · " + (STATES[j.state] || j.state) + (j.message ? " · " + (reasonText(j.message) || j.message) : "")));
       if (["running", "copying"].includes(j.state)) {
         const bar = h("div", "progress");
         const fill = h("div", "progress-fill");
@@ -829,8 +868,10 @@
         text.append(bar);
       }
       li.append(text);
-      if (["waiting", "running", "copying"].includes(j.state)) {
+      if (ACTIVE.includes(j.state)) {
         li.append(button("link danger-text", T("Stop"), () => srv(j.server, "a", "POST", "/v1/job/cancel", { id: j.id }).then(pollJobs).catch((e) => toast(e.message, true))));
+      } else {
+        li.append(button("link", T("Remove"), () => forgetJob(j.server, { id: j.id })));
       }
       jobsBox.append(li);
     });
@@ -839,7 +880,10 @@
   el("jobs-button").addEventListener("click", async () => {
     await dialog(T("Jobs on the servers"), (box, done) => {
       jobsBox = h("ul", "picker");
-      box.append(jobsBox, h("div", "dialog-buttons", null, button("primary", T("Close"), () => done(null))));
+      const clear = button("ghost", T("Remove the finished ones"), () => {
+        new Set(jobs.filter((j) => !ACTIVE.includes(j.state)).map((j) => j.server)).forEach((id) => forgetJob(id, { all: true }));
+      });
+      box.append(jobsBox, h("div", "dialog-buttons", null, clear, button("primary", T("Close"), () => done(null))));
       renderJobs();
       pollJobs();
     });
@@ -853,6 +897,7 @@
     if (me.admin) {
       items.push([T("Servers"), () => serversDialog(false)]);
       items.push([T("Accounts"), usersDialog]);
+      if (servers.some((s) => s.admin)) items.push([T("Portal logins"), () => fetcher.loginsDialog()]);
     }
     items.push([T("Change my password"), passwordDialog]);
     items.push([T("Light or dark"), switchTheme]);
@@ -887,6 +932,9 @@
     me: () => me,
   });
   const { passwordDialog, serversDialog, usersDialog } = settings;
+
+  // Loading from the internet and the portal logins: fetch.js.
+  const fetcher = VaultFetch({ T, h, button, input, field, dialog, confirmDialog, toast, srv, startJob, servers: () => servers });
 
   /* --- start ----------------------------------------------------------------- */
 

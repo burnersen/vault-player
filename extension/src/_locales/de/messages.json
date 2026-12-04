@@ -1,0 +1,16 @@
+{
+  "extName": { "message": "vault-player cookies.txt" },
+  "extDescription": { "message": "Speichert den Login (Cookies) der Seite, auf der du bist, als cookies.txt für die Portal-Logins von vault-player. Schickt nichts irgendwohin." },
+  "tag": { "message": "cookies.txt für Portal-Logins" },
+  "noSite": { "message": "Öffne die Seite des Videoportals, bei dem du angemeldet bist, und klick dann noch mal auf den Knopf dieser Erweiterung." },
+  "siteLabel": { "message": "Seite:" },
+  "save": { "message": "cookies.txt speichern" },
+  "copy": { "message": "Als Text kopieren" },
+  "how": { "message": "In vault-player: Menü, Portal-Logins, dann \"cookies.txt wählen\" (oder den kopierten Text einfügen). Dann lädt der Server Videos dieser Seite so, als wärst du es." },
+  "secret": { "message": "Die Datei ist wie ein Passwort: gib sie niemandem und lösch sie nach dem Laden. Fragt der Browser nach Zugriff auf die Seite, erlaube ihn; ging dieses Fenster dabei zu, klick noch mal." },
+  "noAccess": { "message": "Ohne Zugriff auf diese Seite kann die Erweiterung ihre Cookies nicht lesen." },
+  "noCookies": { "message": "Diese Seite hat in diesem Browser keine Cookies. Melde dich zuerst dort an." },
+  "saved": { "message": "$1 Cookies in deinen Downloads gespeichert als $2.", "placeholders": { "1": { "content": "$1" }, "2": { "content": "$2" } } },
+  "copied": { "message": "$1 Cookies kopiert.", "placeholders": { "1": { "content": "$1" } } },
+  "failed": { "message": "Das hat nicht geklappt: $1", "placeholders": { "1": { "content": "$1" } } }
+}

@@ -7,7 +7,8 @@
  * Main page. app.js fills it through the JSON actions and talks to the
  * CryptBridge servers directly; viewer.js is the player and the cutting,
  * settings.js the dialogs for servers, accounts and the password,
- * browse.js the order and the view of a folder.
+ * browse.js the order and the view of a folder, fetch.js loading videos
+ * from the internet and the portal logins (administrators).
  * The texts of the page's language go along as a JSON block (not run as a
  * script, so the Content-Security-Policy stays strict).
  */
@@ -48,6 +49,7 @@ appHead(APP_NAME);
 <script src="<?= h(appAsset('viewer.js')) ?>"></script>
 <script src="<?= h(appAsset('settings.js')) ?>"></script>
 <script src="<?= h(appAsset('browse.js')) ?>"></script>
+<script src="<?= h(appAsset('fetch.js')) ?>"></script>
 <script src="<?= h(appAsset('app.js')) ?>"></script>
 </body>
 </html>

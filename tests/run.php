@@ -380,7 +380,7 @@ $r = req("$base/index.php?action=asset&f=../index.php", 'GET');
 check('assets only from the list', $r['status'] === 404);
 $r = req("$base/index.php?action=asset&f=app.css", 'GET');
 check('asset is served as CSS', $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/css') === 0);
-foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js'] as $js) {
+foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js', 'fetch.js'] as $js) {
     $r = req("$base/index.php?action=asset&f=$js", 'GET');
     check("$js is served as JavaScript", $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/javascript') === 0);
 }
