@@ -12,13 +12,23 @@
  * it and talks to the server directly, so no video goes through this web
  * space. The format of a token is described in CryptBridge's player.py:
  *
- *   ID "." base64url(JSON {s, p, e, u}) "." base64url(HMAC-SHA256(key, ID "." base64url(JSON)))
+ *   ID "." base64url(JSON {s, p|f, e, u}) "." base64url(HMAC-SHA256(key, ID "." base64url(JSON)))
+ *
+ * Administrators get "p": "/" (everything). A plain account gets the list
+ * of what an administrator gave it ("p": [paths]): a folder in the list
+ * gives that folder and its files, not its subfolders, so a new folder
+ * stays hidden until it is given. Single files for <video src> get a
+ * token of their own ("f": path), which keeps the address short. The
+ * server checks all of this; this file only decides what to sign.
  */
 defined('APP_VERSION') || exit;
 
 const APP_PAIRING_PREFIX = 'cbplayer1.';
 const APP_TOKEN_READ_SECONDS = 6 * 3600;   // a film paused for a while still plays on
 const APP_TOKEN_ADMIN_SECONDS = 15 * 60;   // changing files: short, the page asks again
+const APP_TOKEN_GIVEN_SECONDS = 15 * 60;   // the folder list of a plain account: a change shows soon
+const APP_ACCESS_MAX_PATHS = 1000;         // the token of a plain account carries them all,
+const APP_ACCESS_MAX_BYTES = 40000;        // in a header the server reads up to 64 KB of
 
 function appB64e(string $data): string
 {
@@ -100,10 +110,15 @@ function appOpenKey(string $sealed): string
     return $key === false ? '' : $key;
 }
 
-/** All servers, without their keys. */
-function appServers(): array
+/** All servers, without their keys. With $me: only those the account may see. */
+function appServers(?array $me = null): array
 {
-    $rows = appQ('SELECT id, name, url, admin FROM servers ORDER BY name COLLATE NOCASE, id')->fetchAll();
+    if ($me !== null && !$me['is_admin']) {
+        $rows = appQ('SELECT id, name, url, admin FROM servers WHERE id IN (SELECT server_id FROM access WHERE user_id = ?)
+                      ORDER BY name COLLATE NOCASE, id', [$me['id']])->fetchAll();
+    } else {
+        $rows = appQ('SELECT id, name, url, admin FROM servers ORDER BY name COLLATE NOCASE, id')->fetchAll();
+    }
     foreach ($rows as &$r) {
         $r['id'] = (int)$r['id'];
         $r['admin'] = (int)$r['admin'] === 1;
@@ -118,27 +133,49 @@ function appServer(int $id): array
     return $row;
 }
 
-/** Signs a token for a server (see the head of this file). */
-function appSignToken(string $clientId, string $key, string $scope, string $path, int $seconds, string $user): array
+/**
+ * Signs a token for a server (see the head of this file). $what is a path
+ * (everything below it), a list of given paths, or ['f' => path] for one file.
+ */
+function appSignToken(string $clientId, string $key, string $scope, $what, int $seconds, string $user): array
 {
     $exp = time() + $seconds;
-    $body = appB64e((string)json_encode(['s' => $scope, 'p' => $path, 'e' => $exp, 'u' => $user], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    $claims = ['s' => $scope];
+    if (is_array($what) && isset($what['f'])) $claims['f'] = (string)$what['f'];
+    else $claims['p'] = is_array($what) ? array_values($what) : (string)$what;
+    $claims += ['e' => $exp, 'u' => $user];
+    $body = appB64e((string)json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     $mac = hash_hmac('sha256', $clientId . '.' . $body, $key, true);
     return ['token' => $clientId . '.' . $body . '.' . appB64e($mac), 'exp' => $exp];
 }
 
-/** A token for the signed in user: reading for everyone, changing only for administrators of a server that allows it. */
-function appTokenFor(array $me, int $serverId, string $scope): array
+/**
+ * A token for the signed in user: reading for everyone (what an
+ * administrator gave a plain account), changing only for administrators of
+ * a server that allows it. With $file: a token for that one file.
+ */
+function appTokenFor(array $me, int $serverId, string $scope, string $file = ''): array
 {
     $s = appServer($serverId);
     if ($scope === 'a' && (!$me['is_admin'] || (int)$s['admin'] !== 1)) {
         throw new UserError(appT('Only administrators may change files.'), '', 403);
     }
+    $what = '/';
+    if (!$me['is_admin']) {
+        $given = appAccess((int)$me['id'], $serverId);
+        if (!$given) throw new UserError(appT('Your account may not see anything on this server.'), appT('An administrator can give it folders: Menu, Accounts, Access.'), 403);
+        $what = $given;
+        if ($file !== '') {
+            if (!appMayRead($given, $file)) throw new UserError(appT('Your account may not open this file.'), '', 403);
+            $what = ['f' => $file];
+        }
+    }
     $key = appOpenKey((string)$s['key_enc']);
     if (strlen($key) !== 32) {
         throw new UserError(appT('The key of this server cannot be read.'), appT('Remove the server and pair it again with a new code.'), 500);
     }
-    $t = appSignToken((string)$s['client_id'], $key, $scope, '/', $scope === 'a' ? APP_TOKEN_ADMIN_SECONDS : APP_TOKEN_READ_SECONDS, $me['name']);
+    $seconds = $scope === 'a' ? APP_TOKEN_ADMIN_SECONDS : (is_array($what) && !isset($what['f']) ? APP_TOKEN_GIVEN_SECONDS : APP_TOKEN_READ_SECONDS);
+    $t = appSignToken((string)$s['client_id'], $key, $scope, $what, $seconds, $me['name']);
     return $t + ['url' => (string)$s['url']];
 }
 
@@ -190,4 +227,103 @@ function appImportPairingFile(): void
         appLog('warn', 'pairing file not usable', ['cause' => $e->getMessage()]);
     }
     if (!@unlink($file)) appLog('warn', 'pairing file could not be deleted', []); // ignore: logged, tried again next time
+}
+
+/* ---------- what plain accounts may see ---------- */
+
+/** The paths an administrator gave an account on a server (empty: nothing). */
+function appAccess(int $userId, int $serverId): array
+{
+    return array_map('strval', appQ('SELECT path FROM access WHERE user_id = ? AND server_id = ? ORDER BY path', [$userId, $serverId])->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** The folder of a path: "/Films/a.mkv" -> "/Films", "/a" -> "/". */
+function appParentPath(string $path): string
+{
+    $slash = strrpos($path, '/');
+    return $slash === false || $slash === 0 ? '/' : substr($path, 0, $slash);
+}
+
+/** The last part of a path; basename() depends on the locale with UTF-8 names. */
+function appBaseName(string $path): string
+{
+    $slash = strrpos($path, '/');
+    return $slash === false ? $path : substr($path, $slash + 1);
+}
+
+/**
+ * Whether the given paths allow the file at $path, the same rule as the
+ * server's (player.py, may_read): the file itself, a file in a given
+ * folder (not in its subfolders), or a subtitle next to a given file.
+ */
+function appMayRead(array $given, string $path): bool
+{
+    if (in_array($path, $given, true) || in_array(appParentPath($path), $given, true)) return true;
+    if (!preg_match('/\.(srt|vtt|ass)$/i', $path)) return false;
+    $folder = appParentPath($path);
+    $name = appBaseName($path);
+    foreach ($given as $g) {
+        $gName = appBaseName($g);
+        $dot = strrpos($gName, '.');
+        $stem = $dot ? substr($gName, 0, $dot) : $gName;
+        if (appParentPath($g) === $folder && $stem !== '' && $name !== $gName && strpos($name, $stem . '.') === 0) return true;
+    }
+    return false;
+}
+
+/** A path for the access list: "/vault/...", without "..", hidden parts or control characters; '' if not usable. */
+function appCleanAccessPath($p): string
+{
+    if (!is_string($p) || strlen($p) > 1000) return '';
+    $parts = array_values(array_filter(explode('/', $p), function ($x) { return $x !== '' && $x !== '.'; }));
+    foreach ($parts as $x) {
+        if ($x === '..' || $x[0] === '.' || preg_match('/[\x00-\x1f\\\\]/', $x)) return '';
+    }
+    return $parts ? '/' . implode('/', $parts) : '';
+}
+
+/** Replaces what an account may see on a server. Gives the stored list. */
+function appSetAccess(int $userId, int $serverId, array $paths): array
+{
+    $clean = [];
+    foreach ($paths as $p) {
+        $c = appCleanAccessPath($p);
+        if ($c === '') throw new UserError(appT('The request was not complete.'), appT('Please reload the page.'));
+        $clean[$c] = true;
+    }
+    $clean = array_keys($clean);
+    sort($clean, SORT_STRING);
+    if (count($clean) > APP_ACCESS_MAX_PATHS || strlen(implode('","', $clean)) > APP_ACCESS_MAX_BYTES) {
+        throw new UserError(appT('That is too much to tick one by one (at most %d folders and files).', APP_ACCESS_MAX_PATHS),
+            appT('Untick some subfolders, or make the account an administrator.'));
+    }
+    $db = appDb();
+    $db->beginTransaction();
+    try {
+        appQ('DELETE FROM access WHERE user_id = ? AND server_id = ?', [$userId, $serverId]);
+        foreach ($clean as $c) appQ('INSERT INTO access (user_id, server_id, path) VALUES (?, ?, ?)', [$userId, $serverId, $c]);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+    appLog('info', 'access changed', ['user' => $userId, 'server' => $serverId, 'paths' => count($clean)]);
+    return $clean;
+}
+
+/**
+ * An administrator renamed or moved a folder or file: what was given goes
+ * along, and so does where people stopped watching.
+ */
+function appMoveAccess(int $serverId, string $from, string $to): void
+{
+    $from = appCleanAccessPath($from);
+    $to = appCleanAccessPath($to);
+    if ($from === '' || $to === '' || $from === $to) return;
+    $n = strlen($from);
+    foreach (['access', 'progress'] as $table) {
+        // A row that would collide with one already at the new place stays as it is.
+        appQ("UPDATE OR IGNORE $table SET path = ? || substr(path, ?) WHERE server_id = ? AND (path = ? OR substr(path, 1, ?) = ?)",
+            [$to, $n + 1, $serverId, $from, $n + 1, $from . '/']);
+    }
 }

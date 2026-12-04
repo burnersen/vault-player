@@ -126,18 +126,27 @@
   let progress = new Map(); // "server|path" -> {pos, dur, at}
   let here = { server: null, path: "/" };
   let entries = [];
-  const tokens = new Map(); // "server|scope" -> {token, exp, url}
+  const tokens = new Map(); // "server|scope" or "server|r|file" -> {token, exp, url}
   const serverInfo = new Map(); // server id -> answer of /v1/ping
 
   const serverById = (id) => servers.find((s) => s.id === id) || null;
 
   /* --- talking to a CryptBridge server ------------------------------------- */
 
-  async function token(serverId, scope, fresh) {
-    const key = serverId + "|" + scope;
+  /**
+   * A token for a server. With file: one for that file only (a plain
+   * account carries its whole list of folders in its token, too long for
+   * the address of a video); administrators use their token for everything.
+   */
+  async function token(serverId, scope, fresh, file) {
+    const one = file && !me.admin ? file : "";
+    const key = serverId + "|" + scope + (one ? "|" + one : "");
     const t = tokens.get(key);
     if (!fresh && t && t.exp - Date.now() / 1000 > 120) return t;
-    const n = await api("token", null, { server: serverId, scope });
+    const params = { server: serverId, scope };
+    if (one) params.file = one;
+    const n = await api("token", null, params);
+    if (tokens.size > 200) tokens.clear(); // file tokens pile up while browsing
     tokens.set(key, n);
     return n;
   }
@@ -204,7 +213,7 @@
   }
 
   async function fileUrl(serverId, path, download, fresh) {
-    const t = await token(serverId, "r", fresh);
+    const t = await token(serverId, "r", fresh, path);
     return t.url + "/v1/file" + encodePath(path) + "?t=" + encodeURIComponent(t.token) + (download ? "&dl=1" : "");
   }
 
@@ -309,7 +318,7 @@
         card.append(button("primary", T("Add a server"), () => serversDialog(true)));
         el("entries").append(card);
       } else {
-        message(T("No server yet. An administrator has to pair one first."));
+        message(T("Nothing to watch yet. An administrator has to give your account folders first."));
       }
       return;
     }
@@ -518,7 +527,9 @@
         resolve(value);
       };
       const onKey = (ev) => {
-        if (ev.key === "Escape") done(null);
+        // Only the dialog on top closes (one can open over another).
+        const open = document.querySelectorAll(".overlay");
+        if (ev.key === "Escape" && open[open.length - 1] === overlay) done(null);
       };
       document.addEventListener("keydown", onKey);
       overlay.addEventListener("mousedown", (ev) => {
@@ -601,7 +612,12 @@
   /** Runs a change on the current server, then shows the folder again. */
   async function change(body, done) {
     try {
-      const answer = await srv(here.server, "a", "POST", "/v1/op", body);
+      const serverId = here.server;
+      const answer = await srv(serverId, "a", "POST", "/v1/op", body);
+      if ((body.op === "rename" || body.op === "move") && answer.path) {
+        // What accounts were given, and where they stopped watching, goes along to the new place.
+        await api("access_moved", { server: serverId, from: body.path, to: answer.path }).catch((e) => toast(e.message, true));
+      }
       if (done) toast(done);
       await show();
       return answer;
@@ -854,7 +870,7 @@
 
   // Servers, accounts and the password: settings.js.
   const settings = VaultSettings({
-    T, h, button, input, field, dialog, askText, confirmDialog, toast, api, ping, reloadState, show,
+    T, h, button, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show,
     serverInfo, tokens,
     servers: () => servers,
     me: () => me,

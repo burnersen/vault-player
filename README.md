@@ -42,6 +42,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished.
 - **Subtitles** next to the film (`Film.srt`, `Film.vtt`, `Film.de.srt`) are shown by themselves.
 - **Two kinds of accounts**: users only watch; administrators also create folders, rename, move, upload (large files in parts, an interrupted upload goes on where it stopped) and delete.
+- **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
 - **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days.
 - **Cut films without loss of quality**: mark the parts to keep or to remove, the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
 - **Several servers** in one web player, and German or English, light or dark, switchable at any time.
@@ -76,6 +77,7 @@ Before a film starts, the player checks the file and says which part your browse
 ## 🔒 Security
 
 - **The web player holds no password of your server.** Pairing gives it a key of its own (stored encrypted with the secret of this installation). With it, the web player signs passes for the signed-in account: 6 hours for watching, 15 minutes for changing files. The browser shows them to the server, which checks every request.
+- **What an account was not given, it cannot reach**: its passes carry the list of its folders, and the server itself refuses everything else, also when someone asks it directly instead of through the page. A taken back folder is gone from open pages within 15 minutes.
 - **Changing files needs two yeses**: an administrator account here **and** a pairing that allows it on the server (`sudo cryptbridge player admin ADDRESS off` makes this web player read-only at once).
 - The server answers only pages it is paired with, counts forged passes for fail2ban like wrong passwords, never shows anything outside its vaults (not even through links) and removes the passes from its log.
 - Passwords are stored only as `password_hash`, sessions only as a checksum of their token. A brake slows down anyone who guesses passwords. It stores no addresses, only keyed checksums, gone after a day.

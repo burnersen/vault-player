@@ -159,6 +159,18 @@ $parts = explode('.', $t['token']);
 $claims = json_decode(appB64d($parts[1]), true);
 check('token: three parts, claims as player.py reads them', count($parts) === 3 && $claims['s'] === 'r' && $claims['p'] === '/' && $claims['u'] === 'Anna' && $claims['e'] === $t['exp'], $claims);
 check('token: signature over ID and claims', hash_equals(hash_hmac('sha256', $parts[0] . '.' . $parts[1], $key, true), appB64d($parts[2])));
+$claims = json_decode(appB64d(explode('.', appSignToken('ab12cd34', $key, 'r', ['/Films', '/Series/S1'], 60, 'Ben')['token'])[1]), true);
+check('token: the given paths as a list', $claims['p'] === ['/Films', '/Series/S1'] && !isset($claims['f']), $claims);
+$claims = json_decode(appB64d(explode('.', appSignToken('ab12cd34', $key, 'r', ['f' => '/Films/a.mkv'], 60, 'Ben')['token'])[1]), true);
+check('token: one file', $claims['f'] === '/Films/a.mkv' && !isset($claims['p']), $claims);
+$given = ['/Films', '/Series/S1/e1.mkv'];
+check('may read: a file in a given folder', appMayRead($given, '/Films/a.mkv'));
+check('may read: not in a subfolder of a given folder', !appMayRead($given, '/Films/Kids/a.mkv'));
+check('may read: a given file and its subtitles', appMayRead($given, '/Series/S1/e1.mkv') && appMayRead($given, '/Series/S1/e1.de.srt') && appMayRead($given, '/Series/S1/e1.vtt'));
+check('may read: not the files next to a given file', !appMayRead($given, '/Series/S1/e2.mkv') && !appMayRead($given, '/Series/S1/e10.srt'));
+check('may read: nothing elsewhere', !appMayRead($given, '/Backup/x.zip') && !appMayRead([], '/Films/a.mkv'));
+check('access paths: cleaned', appCleanAccessPath('Films//Kids/') === '/Films/Kids' && appCleanAccessPath('/Films/../x') === ''
+    && appCleanAccessPath('/Films/.trash/x') === '' && appCleanAccessPath('/') === '' && appCleanAccessPath(['x']) === '');
 
 /* ======================= part 2: the real program ======================= */
 
@@ -296,6 +308,24 @@ check('progress: a path with .. is refused', $r['status'] === 400, $r['body']);
 
 $r = $post('user_add', ['name' => 'Ben', 'pass' => 'another long passphrase', 'admin' => false]);
 check('administrator adds a plain user', $r['status'] === 200, $r['body']);
+$ben = (int)(json_decode($r['body'], true)['id'] ?? 0);
+$r = $post('user_add', ['name' => 'Cleo', 'pass' => 'a third long passphrase', 'admin' => false]);
+$r = req("$base/index.php?action=access&user=$ben", 'GET', null, $enHeader);
+check('a new account sees nothing', ($a = json_decode($r['body'], true)) && $a['access'][0]['paths'] === [], $r['body']);
+$r = $post('access_set', ['user' => $ben, 'server' => $sid, 'paths' => ['/Films/Kids/', '/Films/a.mkv', '/Films/Kids']]);
+check('access: given folders and files, cleaned and once', $r['status'] === 200 && json_decode($r['body'], true)['paths'] === ['/Films/Kids', '/Films/a.mkv'], $r['body']);
+foreach (['..' => '/Films/../x', 'hidden' => '/Films/.trash/x', 'not a list' => 'x'] as $what => $bad) {
+    $r = $post('access_set', ['user' => $ben, 'server' => $sid, 'paths' => $what === 'not a list' ? $bad : [$bad]]);
+    check("access: refused, $what", $r['status'] === 400, $r['body']);
+}
+$r = $post('access_set', ['user' => $ben, 'server' => $sid, 'paths' => array_map(function ($i) { return "/Films/f$i"; }, range(0, 1000))]);
+check('access: too many paths refused', $r['status'] === 400, $r['body']);
+$r = $post('access_moved', ['server' => $sid, 'from' => '/Films/Kids', 'to' => '/Films/Children']);
+$a = json_decode(req("$base/index.php?action=access&user=$ben", 'GET', null, $enHeader)['body'], true);
+check('access goes along when a folder is renamed', $r['status'] === 200 && $a['access'][0]['paths'] === ['/Films/Children', '/Films/a.mkv'], $a);
+$post('access_moved', ['server' => $sid, 'from' => '/Films/Kid', 'to' => '/Films/X']);
+$a = json_decode(req("$base/index.php?action=access&user=$ben", 'GET', null, $enHeader)['body'], true);
+check('access: a similar name is not moved along', $a['access'][0]['paths'] === ['/Films/Children', '/Films/a.mkv'], $a);
 $r = $post('user_add', ['name' => 'ben', 'pass' => 'another long passphrase', 'admin' => false]);
 check('a second account of the same name is refused', $r['status'] === 409, $r['body']);
 $users = json_decode(req("$base/index.php?action=users", 'GET', null, $enHeader)['body'], true)['users'] ?? [];
@@ -316,7 +346,7 @@ check('an array instead of text is refused', $r['status'] === 400, $r['body']);
 $r = req("$base/index.php?action=state", 'POST', '{}', array_merge($json, ["X-CSRF: $csrf"]));
 check('reading action by POST is refused', $r['status'] === 405);
 
-// A plain user: watches, gets no admin token, cannot add servers or accounts.
+// A plain user: watches what was given, gets no admin token, cannot add servers or accounts.
 $r = $post('logout', []);
 req('reset-cookies');
 $r = req("$base/index.php", 'GET', null, $enHeader);
@@ -325,7 +355,21 @@ $r = req("$base/index.php", 'GET', null, $enHeader);
 $csrf = preg_match('/data-csrf="([0-9a-f]+)"/', $r['body'], $m) ? $m[1] : '';
 check('plain user signs in', $csrf !== '');
 $r = req("$base/index.php?action=token&server=$sid&scope=r", 'GET', null, $enHeader);
-check('plain user: read token', $r['status'] === 200 && json_decode(appB64d(explode('.', json_decode($r['body'], true)['token'])[1]), true)['s'] === 'r', $r['body']);
+$claims = json_decode(appB64d(explode('.', json_decode($r['body'], true)['token'] ?? '..')[1]), true);
+check('plain user: read token with what was given', $r['status'] === 200 && $claims['s'] === 'r' && $claims['p'] === ['/Films/Children', '/Films/a.mkv'], $r['body']);
+check('plain user: the folder list is short-lived', json_decode($r['body'], true)['exp'] - time() <= APP_TOKEN_GIVEN_SECONDS);
+foreach (['/Films/a.mkv' => 200, '/Films/a.de.srt' => 200, '/Films/Children/x.mkv' => 200, '/Films/Children/Sub/x.mkv' => 403, '/Films/b.mkv' => 403, '/Backup/x' => 403] as $file => $want) {
+    $r = req("$base/index.php?action=token&server=$sid&scope=r&file=" . rawurlencode($file), 'GET', null, $enHeader);
+    $ok = $r['status'] === $want;
+    if ($ok && $want === 200) $ok = json_decode(appB64d(explode('.', json_decode($r['body'], true)['token'])[1]), true)['f'] === $file;
+    check("plain user: file token for $file: $want", $ok, $r['body']);
+}
+$post('progress_save', ['server' => $sid, 'path' => '/Films/a.mkv', 'pos' => 100, 'dur' => 5400]);
+$post('progress_save', ['server' => $sid, 'path' => '/Films/b.mkv', 'pos' => 100, 'dur' => 5400]);
+$state = json_decode(req("$base/index.php?action=state", 'GET', null, $enHeader)['body'], true);
+check('plain user: sees the server, continue only with what is given', count($state['servers']) === 1 && array_column($state['progress'], 'path') === ['/Films/a.mkv'], $state);
+$post('progress_forget', ['server' => $sid, 'path' => '/Films/a.mkv']);
+$post('progress_forget', ['server' => $sid, 'path' => '/Films/b.mkv']);
 $r = req("$base/index.php?action=token&server=$sid&scope=a", 'GET', null, $enHeader);
 check('plain user: no admin token', $r['status'] === 403, $r['body']);
 check('plain user: no new server', $post('server_add', ['code' => $pair($good)])['status'] === 403);
@@ -337,10 +381,20 @@ check('assets only from the list', $r['status'] === 404);
 $r = req("$base/index.php?action=asset&f=app.css", 'GET');
 check('asset is served as CSS', $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/css') === 0);
 
+check('plain user: may not give itself folders', $post('access_set', ['user' => $ben, 'server' => $sid, 'paths' => ['/Backup']])['status'] === 403);
 $r = req("$base/index.php?action=logout", 'POST', '{}', array_merge($json, ["X-CSRF: $csrf"]));
 check('sign out', $r['status'] === 200);
+
 $r = req("$base/index.php?action=state", 'GET', null, $enHeader);
 check('after sign out: 401', $r['status'] === 401);
+
+// An account that was given nothing sees no server and gets no token.
+req('reset-cookies');
+$r = req("$base/index.php", 'GET', null, $enHeader);
+req("$base/index.php?action=login", 'POST', ['form_token' => formToken($r['body']), 'name' => 'Cleo', 'pass' => 'a third long passphrase'], $enHeader);
+$state = json_decode(req("$base/index.php?action=state", 'GET', null, $enHeader)['body'], true);
+check('nothing given: no server', ($state['servers'] ?? null) === [], $state);
+check('nothing given: no token', req("$base/index.php?action=token&server=$sid&scope=r", 'GET', null, $enHeader)['status'] === 403);
 
 req('reset-cookies');
 $r = req("$base/index.php", 'GET', null, $enHeader);

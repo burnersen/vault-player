@@ -48,10 +48,10 @@ if ($isPost) {
     $in = $body === '' ? [] : json_decode($body, true);
     if (!is_array($in)) throw new UserError(appT('The request was not complete.'), appT('Please reload the page.'));
 }
-$reading = ['state', 'token', 'users'];
+$reading = ['state', 'token', 'users', 'access'];
 if (in_array($action, $reading, true) === $isPost) throw new UserError(appT('Wrong kind of request.'), '', 405);
 
-$admins = ['users', 'user_add', 'user_update', 'user_delete', 'server_add', 'server_update', 'server_remove'];
+$admins = ['users', 'user_add', 'user_update', 'user_delete', 'server_add', 'server_update', 'server_remove', 'access', 'access_set', 'access_moved'];
 if (in_array($action, $admins, true) && !$me['is_admin']) {
     throw new UserError(appT('Only administrators may do this.'), '', 403);
 }
@@ -68,17 +68,25 @@ function appInPath(array $in, string $key): string
 
 switch ($action) {
     case 'state':
-        $progress = appQ('SELECT server_id, path, pos, dur, updated_at FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500', [$me['id']])->fetchAll();
-        foreach ($progress as &$p) {
-            $p = ['server' => (int)$p['server_id'], 'path' => (string)$p['path'], 'pos' => (float)$p['pos'], 'dur' => (float)$p['dur'], 'at' => (int)$p['updated_at']];
+        $servers = appServers($me);
+        $given = [];
+        if (!$me['is_admin']) {
+            foreach ($servers as $s) $given[$s['id']] = appAccess((int)$me['id'], $s['id']);
         }
-        unset($p);
-        appJson(['me' => ['id' => $me['id'], 'name' => $me['name'], 'admin' => $me['is_admin']], 'servers' => appServers(),
+        $progress = [];
+        foreach (appQ('SELECT server_id, path, pos, dur, updated_at FROM progress WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500', [$me['id']])->fetchAll() as $p) {
+            $sid = (int)$p['server_id'];
+            // Only what the account may still open: an administrator may have taken a folder back.
+            if (!$me['is_admin'] && (!isset($given[$sid]) || !appMayRead($given[$sid], (string)$p['path']))) continue;
+            $progress[] = ['server' => $sid, 'path' => (string)$p['path'], 'pos' => (float)$p['pos'], 'dur' => (float)$p['dur'], 'at' => (int)$p['updated_at']];
+        }
+        appJson(['me' => ['id' => $me['id'], 'name' => $me['name'], 'admin' => $me['is_admin']], 'servers' => $servers,
             'progress' => $progress, 'version' => APP_VERSION]);
 
     case 'token':
         $scope = ($_GET['scope'] ?? 'r') === 'a' ? 'a' : 'r';
-        appJson(appTokenFor($me, (int)($_GET['server'] ?? 0), $scope));
+        $file = isset($_GET['file']) ? appInPath(['file' => (string)$_GET['file']], 'file') : '';
+        appJson(appTokenFor($me, (int)($_GET['server'] ?? 0), $scope, $file));
 
     case 'progress_save':
         $server = (int)($in['server'] ?? 0);
@@ -115,8 +123,8 @@ switch ($action) {
         appJson(['users' => appUsers()]);
 
     case 'user_add':
-        appAddUser(appInText($in, 'name', 30), (string)($in['pass'] ?? ''), !empty($in['admin']));
-        appJson(['ok' => true]);
+        $id = appAddUser(appInText($in, 'name', 30), (string)($in['pass'] ?? ''), !empty($in['admin']));
+        appJson(['ok' => true, 'id' => $id]);
 
     case 'user_update':
         $id = (int)($in['id'] ?? 0);
@@ -149,6 +157,28 @@ switch ($action) {
         appServer($id);
         appQ('DELETE FROM servers WHERE id = ?', [$id]);
         appLog('info', 'server removed', ['id' => $id]);
+        appJson(['ok' => true]);
+
+    case 'access':
+        // What a plain account may see, per server: the paths an administrator ticked.
+        $id = (int)($_GET['user'] ?? 0);
+        if (!appQ('SELECT 1 FROM users WHERE id = ?', [$id])->fetchColumn()) throw new UserError(appT('This account does not exist (any more).'), '', 404);
+        $out = [];
+        foreach (appServers() as $s) $out[] = ['server' => $s['id'], 'paths' => appAccess($id, $s['id'])];
+        appJson(['user' => $id, 'access' => $out]);
+
+    case 'access_set':
+        $id = (int)($in['user'] ?? 0);
+        if (!appQ('SELECT 1 FROM users WHERE id = ?', [$id])->fetchColumn()) throw new UserError(appT('This account does not exist (any more).'), '', 404);
+        $server = (int)($in['server'] ?? 0);
+        appServer($server);
+        if (!isset($in['paths']) || !is_array($in['paths'])) throw new UserError(appT('The request was not complete.'), appT('Please reload the page.'));
+        appJson(['ok' => true, 'paths' => appSetAccess($id, $server, $in['paths'])]);
+
+    case 'access_moved':
+        $server = (int)($in['server'] ?? 0);
+        appServer($server);
+        appMoveAccess($server, appInPath($in, 'from'), appInPath($in, 'to'));
         appJson(['ok' => true]);
 
     default:

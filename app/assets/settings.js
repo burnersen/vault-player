@@ -3,13 +3,14 @@
    SPDX-License-Identifier: AGPL-3.0-only
 
    The settings in the menu of the page: the paired servers, the accounts
-   (both for administrators) and the own password. app.js calls
+   and what each plain account may see (all for administrators), and the
+   own password. app.js calls
    VaultSettings(ui) once; ui holds its helpers, and servers() and me()
    give the current state. No innerHTML: text only with textContent. */
 "use strict";
 
 window.VaultSettings = function (ui) {
-  const { T, h, button, input, field, dialog, askText, confirmDialog, toast, api, ping, reloadState, show, serverInfo, tokens } = ui;
+  const { T, h, button, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show, serverInfo, tokens } = ui;
 
   async function passwordDialog() {
     await dialog(T("Change my password"), (box, done) => {
@@ -139,6 +140,7 @@ window.VaultSettings = function (ui) {
             }
           };
           li.append(h("div", "row wrap", null,
+            u.is_admin ? null : button("link", T("Access"), () => accessDialog(u)),
             button("link", u.is_admin ? T("Make user") : T("Make administrator"), () => act({ id: u.id, admin: !u.is_admin })),
             button("link", T("New password"), async () => {
               const pass = await askText(T("New password for {0}", u.name), T("New password"), "", T("Save"));
@@ -162,17 +164,208 @@ window.VaultSettings = function (ui) {
       form.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         try {
-          await api("user_add", { name: name.value, pass: pass.value, admin: admin.checked });
+          const made = await api("user_add", { name: name.value, pass: pass.value, admin: admin.checked });
+          const user = { id: made.id, name: name.value.trim() };
+          const plain = !admin.checked;
           name.value = "";
           pass.value = "";
           admin.checked = false;
           toast(T("Account created."));
           render();
+          // A plain account sees nothing until it is given folders: choose them right away.
+          if (plain && ui.servers().length) accessDialog(user);
         } catch (e) {
           toast(e.message, true);
         }
       });
       box.append(list, form, h("div", "dialog-buttons", null, button("ghost", T("Close"), () => done(null))));
+    });
+  }
+
+  /**
+   * What a plain account may see, per server, ticked in a tree of the
+   * folders. A ticked folder gives its files (also ones added later), not
+   * its subfolders: ticking it ticks the subfolders there are now, a folder
+   * made later stays hidden until it is ticked. Files can be ticked one by
+   * one. The server checks the same rule (player.py).
+   */
+  const ACCESS_MAX = 1000; // the same as APP_ACCESS_MAX_PATHS in servers.php
+
+  async function accessDialog(user) {
+    let access;
+    try {
+      access = (await api("access", null, { user: user.id })).access;
+    } catch (e) {
+      toast(e.message, true);
+      return;
+    }
+    const join = (dir, name) => (dir === "/" ? "" : dir) + "/" + name;
+    const parentOf = (path) => path.replace(/\/[^/]*$/, "") || "/";
+    const under = (path, base) => path.startsWith(base + "/");
+    // A subtitle next to a given film comes along ("Film.de.srt" with "Film.mkv"), as on the server.
+    const subtitleOf = (film, path) => {
+      if (!/\.(srt|vtt|ass)$/i.test(path) || parentOf(film) !== parentOf(path)) return false;
+      const name = path.slice(path.lastIndexOf("/") + 1);
+      const filmName = film.slice(film.lastIndexOf("/") + 1);
+      const dot = filmName.lastIndexOf(".");
+      const stem = dot > 0 ? filmName.slice(0, dot) : filmName;
+      return name !== filmName && name.startsWith(stem + ".");
+    };
+
+    await dialog(T("What {0} may see", user.name), (box, done) => {
+      box.classList.add("wide");
+      box.append(h("p", "hint", T("A ticked folder gives its films and files, also ones added later. Its subfolders are ticked along; a folder made later stays hidden until you tick it here.")));
+      const sections = [];
+      let busy = false;
+
+      ui.servers().forEach((s) => {
+        const found = access.find((a) => a.server === s.id);
+        const given = new Set(found ? found.paths : []);
+        const nodes = []; // {path, dir, box, li}
+        const status = h("span", "hint", "");
+        const tree = h("ul", "tree");
+
+        const count = () => {
+          status.textContent = given.size ? T("{0} ticked", given.size) : T("nothing");
+        };
+        const refresh = () => {
+          nodes.forEach((n) => {
+            if (n.dir) {
+              n.box.checked = given.has(n.path);
+              n.box.indeterminate = !n.box.checked && [...given].some((g) => under(g, n.path));
+              n.box.disabled = false;
+            } else {
+              const viaFolder = given.has(parentOf(n.path));
+              const viaFilm = !viaFolder && !given.has(n.path) && [...given].some((g) => subtitleOf(g, n.path));
+              n.box.checked = viaFolder || viaFilm || given.has(n.path);
+              n.box.disabled = viaFolder || viaFilm;
+              n.box.title = viaFolder ? T("Comes with its folder.") : viaFilm ? T("Comes with its film.") : "";
+            }
+          });
+          count();
+        };
+        const list = async (path) => (await srv(s.id, "r", "GET", "/v1/list?path=" + encodeURIComponent(path))).entries;
+
+        // All folders below path that there are now (for ticking a folder with its subfolders).
+        const collect = async (path, out) => {
+          for (const e of await list(path)) {
+            if (!e.dir) continue;
+            const p = join(path, e.name);
+            out.push(p);
+            if (out.length > ACCESS_MAX) throw new Error(T("That is too much to tick one by one (at most {0} folders and files).", ACCESS_MAX));
+            await collect(p, out);
+          }
+          return out;
+        };
+        const withBusy = async (work) => {
+          if (busy) return;
+          busy = true;
+          box.classList.add("busy");
+          status.textContent = T("Collecting the folders …");
+          try {
+            await work();
+          } catch (e) {
+            toast(e.message, true);
+          } finally {
+            busy = false;
+            box.classList.remove("busy");
+            refresh();
+          }
+        };
+
+        const tickFolder = (path, on) => withBusy(async () => {
+          if (on) {
+            const subs = await collect(path, []);
+            const folders = new Set(subs);
+            // Files ticked one by one in there come with their folders now.
+            [...given].forEach((g) => { if (under(g, path) && !folders.has(g)) given.delete(g); });
+            given.add(path);
+            subs.forEach((p) => given.add(p));
+          } else {
+            [...given].forEach((g) => { if (g === path || under(g, path)) given.delete(g); });
+          }
+        });
+
+        const branch = (path, ul) => {
+          ul.replaceChildren(h("li", "muted", T("Loading …")));
+          list(path).then((items) => {
+            ul.replaceChildren();
+            if (!items.length) ul.append(h("li", "muted", T("Empty folder")));
+            items.forEach((e) => {
+              const p = join(path, e.name);
+              const li = h("li", "");
+              const cb = document.createElement("input");
+              cb.type = "checkbox";
+              const node = { path: p, dir: e.dir, box: cb, li };
+              nodes.push(node);
+              const row = h("div", "tree-row");
+              if (e.dir) {
+                const kids = h("ul", "tree");
+                kids.hidden = true;
+                const toggle = button("tree-toggle", "▸", () => {
+                  kids.hidden = !kids.hidden;
+                  toggle.textContent = kids.hidden ? "▸" : "▾";
+                  toggle.setAttribute("aria-expanded", String(!kids.hidden));
+                  if (!kids.hidden && !kids.dataset.loaded) {
+                    kids.dataset.loaded = "1";
+                    branch(p, kids);
+                  }
+                });
+                toggle.setAttribute("aria-label", T("Open {0}", e.name));
+                toggle.setAttribute("aria-expanded", "false");
+                cb.addEventListener("change", () => tickFolder(p, cb.checked));
+                row.append(toggle, h("label", "tree-label", null, cb, h("span", "icon icon-folder", ""), h("span", "", e.name)));
+                li.append(row, kids);
+              } else {
+                cb.addEventListener("change", () => {
+                  if (cb.checked) given.add(p);
+                  else given.delete(p);
+                  refresh();
+                });
+                row.append(h("span", "tree-toggle", ""), h("label", "tree-label", null, cb, h("span", "", e.name)));
+                li.append(row);
+              }
+              ul.append(li);
+            });
+            refresh();
+          }).catch((e) => ul.replaceChildren(h("li", "danger-text", e.message)));
+        };
+
+        const all = button("link", T("Everything there is now"), () => withBusy(async () => {
+          const folders = await collect("/", []);
+          given.clear();
+          folders.forEach((p) => given.add(p));
+        }));
+        const none = button("link danger-text", T("Nothing"), () => {
+          given.clear();
+          refresh();
+        });
+        const section = h("section", "card access-server", null,
+          h("div", "row between wrap", null, h("h3", "", s.name), status),
+          h("div", "row wrap", null, all, none), tree);
+        box.append(section);
+        branch("/", tree);
+        count();
+        sections.push({ server: s, given });
+      });
+
+      if (!sections.length) box.append(h("p", "muted", T("No server paired yet.")));
+      const save = button("primary", T("Save"), async () => {
+        if (busy) return;
+        save.disabled = true;
+        try {
+          for (const sec of sections) {
+            await api("access_set", { user: user.id, server: sec.server.id, paths: [...sec.given] });
+          }
+          toast(T("Saved. A page that is open already follows within 15 minutes."));
+          done(true);
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+      box.append(h("div", "dialog-buttons", null, button("ghost", T("Cancel"), () => done(null)), save));
     });
   }
 

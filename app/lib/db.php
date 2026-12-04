@@ -75,6 +75,12 @@ function appMigrations(): array
                 pos REAL NOT NULL, dur REAL NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, server_id, path))',
             'CREATE INDEX progress_recent ON progress (user_id, updated_at)',
         ],
+        2 => [
+            // What a plain account may see on a server (servers.php, appMayRead). No row: nothing.
+            'CREATE TABLE access (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                server_id INTEGER NOT NULL REFERENCES servers(id) ON DELETE CASCADE, path TEXT NOT NULL,
+                PRIMARY KEY (user_id, server_id, path))',
+        ],
     ];
 }
 

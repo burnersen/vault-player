@@ -231,6 +231,19 @@ textarea { resize: vertical; min-height: 90px; }
 .picker li { padding: 4px 0; }
 .trash-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding: 8px 0 !important; }
 .trash-row > div:first-child { min-width: 0; flex: 1; }
+/* What a plain account may see: a tree of folders with ticks. */
+.dialog.wide { width: min(720px, 100%); }
+.dialog.busy { cursor: progress; }
+.dialog.busy .tree, .dialog.busy .access-server .link { pointer-events: none; opacity: .6; }
+.access-server { margin: 12px 0; padding: 12px 14px; }
+.access-server h3 { margin: 0; }
+.tree { list-style: none; margin: 0; padding: 0 0 0 18px; }
+.access-server > .tree { padding-left: 0; max-height: 45vh; overflow: auto; margin-top: 6px; }
+.tree-row { display: flex; align-items: center; gap: 4px; min-height: 30px; }
+.tree-toggle { width: 26px; flex: none; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-align: center; }
+.tree-label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.tree-label input { accent-color: var(--navy); width: 17px; height: 17px; flex: none; margin: 0; }
+.tree-label input:disabled + span { opacity: .75; }
 .add-server textarea { font-family: var(--mono); font-size: 12px; }
 .upload-panel { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .dialog .card { margin-top: 12px; }
@@ -284,4 +297,7 @@ audio.viewer-media { position: static; height: auto; width: min(700px, 92%); bac
   .viewer-tools .tool { flex: 1 0 auto; justify-content: center; padding: 8px 10px; font-size: 13px; }
   .dialog { padding: 20px 16px 14px; }
   .trash-row { flex-direction: column; align-items: stretch; }
+  .tree-row { min-height: 40px; }
+  .tree-toggle { width: 36px; height: 36px; }
+  .tree-label input { width: 22px; height: 22px; }
 }

@@ -40,6 +40,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Weiterschauen**: jedes Konto merkt sich, wo es aufgehört hat, auf jedem Gerät; die Startseite zeigt die angefangenen Filme.
 - **Untertitel** neben dem Film (`Film.srt`, `Film.vtt`, `Film.de.srt`) erscheinen von selbst.
 - **Zwei Arten von Konten**: Nutzer schauen nur; Administratoren legen auch Ordner an, benennen um, verschieben, laden hoch (große Dateien in Teilen, ein abgebrochener Upload macht dort weiter, wo er stand) und löschen.
+- **Du bestimmst, was jedes Konto sieht**: Ordner und einzelne Filme pro Konto anhaken, alles was es gibt oder nichts. Ein angehakter Ordner bringt seine Filme mit, auch neue; ein Ordner, der später entsteht, bleibt verborgen, bis du ihn anhakst. Umbenennen und Verschieben behalten die Haken. Neue Konten sehen nichts, bis du es festlegst.
 - **Ein falscher Klick kostet nichts**: Löschen verschiebt in einen Papierkorb im Tresor, von dort lässt sich alles zurückholen; der Server leert ihn nach 30 Tagen.
 - **Filme schneiden ohne Qualitätsverlust**: Teile zum Behalten oder Entfernen markieren, der Server schneidet mit ffmpeg (ohne neu zu kodieren, in Sekunden) und speichert `Film-cut.mp4`; das Original kann gleich in den Papierkorb. **MKV zu MP4** genauso mit einem Klick.
 - **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell oder dunkel, jederzeit umschaltbar.
@@ -74,6 +75,7 @@ Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein 
 ## 🔒 Sicherheit
 
 - **Der Web-Player kennt kein Passwort deines Servers.** Beim Koppeln bekommt er einen eigenen Schlüssel (verschlüsselt mit dem Geheimnis dieser Installation gespeichert). Damit stellt er für das angemeldete Konto Pässe aus: 6 Stunden zum Schauen, 15 Minuten zum Ändern. Der Browser zeigt sie dem Server, der jede Anfrage prüft.
+- **Was ein Konto nicht bekommen hat, erreicht es nicht**: seine Pässe tragen die Liste seiner Ordner, und der Server selbst lehnt alles andere ab, auch wenn jemand ihn direkt statt über die Seite fragt. Ein zurückgenommener Ordner verschwindet aus offenen Seiten innerhalb von 15 Minuten.
 - **Dateien ändern braucht zwei Ja**: ein Administratorkonto hier **und** eine Kopplung, die es auf dem Server erlaubt (`sudo cryptbridge player admin ADRESSE off` macht diesen Web-Player sofort schreibgeschützt).
 - Der Server antwortet nur gekoppelten Seiten, zählt gefälschte Pässe für fail2ban wie falsche Passwörter, zeigt nie etwas außerhalb seiner Tresore (auch nicht über Links) und entfernt die Pässe aus seinem Protokoll.
 - Passwörter liegen nur als `password_hash`, Sitzungen nur als Prüfsumme ihres Tokens. Eine Bremse verlangsamt jeden, der Passwörter rät.
