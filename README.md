@@ -92,7 +92,8 @@ For *Portal logins* the server needs the login of a video portal as a `cookies.t
 
 - **Chrome, Edge**: download `vault-player-cookies-chromium.zip` from the [latest release](https://github.com/burnersen/vault-player/releases/latest), unpack it, open `chrome://extensions`, switch on *Developer mode*, *Load unpacked*, choose the folder.
 - **Firefox**: `vault-player-cookies-firefox.xpi` from the release (signed by Mozilla) opens with a click. Without it in a release, `vault-player-cookies-firefox.zip` loads under `about:debugging` until the next restart.
-- Then: log in to the portal, click the cookie icon, *Save cookies.txt*. The file is like a password: delete it after loading.
+- At install the browser asks for access to the websites: the extension needs it to read the cookies of the site you are on (it reads them only when you click its icon, and sends nothing anywhere).
+- Then: log in to the portal, click the cookie icon, *Save cookies.txt* or *Copy as text*. The popup also shows the text itself, to copy by hand. The file is like a password: delete it after loading.
 - Any other exporter of the Netscape format works too, for example "Get cookies.txt LOCALLY".
 
 ## 📁 Where the files live

@@ -57,11 +57,14 @@ function load(api) {
     list.length === 1 && list[0].storeId === "1" && asked.length === 2 && asked[1] === "domain,partitionKey,storeId", asked);
 
   const m = JSON.parse(fs.readFileSync(path.join(src, "manifest.json"), "utf8"));
-  check("manifest: version 3, only the permissions it needs", m.manifest_version === 3 &&
-    JSON.stringify(m.permissions) === JSON.stringify(["activeTab", "cookies", "downloads"]) && !m.host_permissions, m.permissions);
+  check("manifest: version 3, only the permissions it needs, site access given at install (a question at the click closes the popup)", m.manifest_version === 3 &&
+    JSON.stringify(m.permissions) === JSON.stringify(["activeTab", "cookies", "downloads", "clipboardWrite"]) &&
+    JSON.stringify(m.host_permissions) === JSON.stringify(["http://*/*", "https://*/*"]) && !m.optional_host_permissions, m);
   for (const f of ["popup.html", "popup.js", "popup.css", "cookies.js", ...Object.values(m.icons)]) {
     check("file exists: " + f, fs.existsSync(path.join(src, f)));
   }
+  const popup = fs.readFileSync(path.join(src, "popup.js"), "utf8");
+  check("popup: asks for http and https each (Chrome refuses \"*://\" against http://*/* and https://*/*)", !popup.includes('"*://'));
   const html = fs.readFileSync(path.join(src, "popup.html"), "utf8");
   check("popup: no inline script or style", !/<script(?![^>]*src=)/.test(html) && !/ style=/.test(html) && !/<style/.test(html));
   const en = JSON.parse(fs.readFileSync(path.join(src, "_locales/en/messages.json"), "utf8"));
