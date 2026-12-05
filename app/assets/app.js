@@ -155,7 +155,7 @@
    * the address of a video); administrators use their token for everything.
    */
   async function token(serverId, scope, fresh, file) {
-    const one = file && !me.admin ? file : "";
+    const one = file && !(me && me.admin) ? file : "";
     const key = serverId + "|" + scope + (one ? "|" + one : "");
     const t = tokens.get(key);
     if (!fresh && t && t.exp - Date.now() / 1000 > 120) return t;

@@ -398,7 +398,7 @@ check('service worker: JavaScript that only answers page loads when the network 
     $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/javascript') === 0
     && strpos($r['body'], 'r.mode !== "navigate"') !== false && strpos($r['body'], '<script') === false
     && strpos(implode('', $r['headers']['content-security-policy'] ?? []), "connect-src 'self'") !== false);
-foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js', 'fetch.js', 'search.js'] as $js) {
+foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js', 'fetch.js', 'search.js', 'gestures.js'] as $js) {
     $r = req("$base/index.php?action=asset&f=$js", 'GET');
     check("$js is served as JavaScript", $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/javascript') === 0);
 }
