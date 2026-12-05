@@ -384,6 +384,9 @@ foreach (['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png
     $r = req("$base/index.php?action=asset&f=$png", 'GET');
     check("$png is served as a PNG", $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'image/png') === 0 && substr($r['body'], 1, 3) === 'PNG');
 }
+$r = req("$base/index.php", 'GET');
+check('pages fit the screen and do not zoom (a quick second tap in the player stays a tap)',
+    strpos($r['body'], 'maximum-scale=1, user-scalable=no') !== false && strpos($r['body'], 'width=device-width') !== false);
 $r = req("$base/index.php?action=manifest", 'GET');
 $m = json_decode($r['body'], true);
 check('app manifest without sign in, relative addresses, icons for any and maskable',
