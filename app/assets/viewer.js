@@ -144,7 +144,7 @@ window.VaultViewer = (function () {
 
   /**
    * ctx: T, toast(text, bad), fileUrl(path, download) -> Promise<url>,
-   * fetchText(path) -> Promise<text>, probe(path) -> Promise<info|null>,
+   * download(path) (saves the file), fetchText(path) -> Promise<text>, probe(path) -> Promise<info|null>,
    * server {id, name, admin, ffmpeg}, path, name, kind (video|audio|image),
    * siblings [entries of the folder], progress(path) -> {pos, dur}|null,
    * saveProgress(path, pos, dur), forgetProgress(path), startJob(kind, path, params) -> Promise,
@@ -248,13 +248,7 @@ window.VaultViewer = (function () {
       folder.title = T("Open the folder");
       tools.append(folder);
     }
-    tools.append(button("tool", T("Download"), async () => {
-      try {
-        location.href = await ctx.fileUrl(ctx.path, true);
-      } catch (e) {
-        ctx.toast(e.message, true);
-      }
-    }));
+    tools.append(button("tool", T("Download"), () => ctx.download(ctx.path)));
     if (deleter) tools.append(deleter);
 
     state.onKey = (ev) => {
