@@ -25,7 +25,7 @@ foreach ($files as $f) {
     $name = $f->getFilename();
     if (!$f->isFile() || strpos($f->getPathname(), DIRECTORY_SEPARATOR . 'lang' . DIRECTORY_SEPARATOR) !== false) continue;
     $src = (string)file_get_contents($f->getPathname());
-    if (substr($name, -4) === '.php' && preg_match_all("~\\bappT\\(\\s*'((?:[^'\\\\]|\\\\.)*)'~", $src, $m)) {
+    if (substr($name, -4) === '.php' && preg_match_all("~\\bappT(?:For)?\\(\\s*'((?:[^'\\\\]|\\\\.)*)'~", $src, $m)) {
         foreach ($m[1] as $s) $found[stripcslashes($s)] = true;
     }
     if (substr($name, -3) === '.js' && preg_match_all('~(?<![A-Za-z0-9_$.])T\(\s*"((?:[^"\\\\]|\\\\.)*)"~', $src, $m)) {

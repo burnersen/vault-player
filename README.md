@@ -38,8 +38,11 @@ An update works the same way: upload the new installer into the same folder and 
 ## ✨ What it does
 
 - **Plays your films in the browser**, straight from your CryptBridge server: no app, no download, no film goes through the web space. Jump anywhere in the film at once, full screen, picture in picture.
+- **An app on every device (PWA)**: *Menu > Install as app* puts it on the home screen of the phone or, in Chrome and Edge, into a window of its own on the desktop, with its own icon, without the bars of the browser. Needs https.
 - **On the iPhone and iPad too**: made for small screens and touch, plays inline, can be added to the home screen. It tells you plainly when a file cannot play there (MKV, AC-3 sound) and turns it into MP4 with one click.
-- **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished.
+- **Continue watching**: every account remembers where it stopped, on every device; the start page lists the films you have not finished. Take one out with its ×, or fold the whole row away.
+- **Like a file manager**: a row *Up to …* always sits over the files and stays in sight while you scroll. On the desktop: arrow keys through the list, Enter opens, Backspace or Alt+↑ goes one folder up, `/` jumps into the search.
+- **Search that forgives**: parts of a name are enough, in any order, accents and dots do not matter (`brkng bad` finds `Breaking.Bad.S01E01.mkv`). In this folder, or with one click through the **whole vault** with all subfolders; at the top of a server through all its vaults.
 - **Subtitles** next to the film (`Film.srt`, `Film.vtt`, `Film.de.srt`) are shown by themselves.
 - **Load videos from the internet** (administrators): paste the address of a video file or of a page of a video portal, and your server loads it straight into the folder, also with the page closed. Only a real video of at least 5 MB arrives; a failed download leaves nothing behind. For videos you only see when logged in, save the portal's login once under *Portal logins* (see [the browser extension](#-browser-extension-cookiestxt)). Needs CryptBridge 0.18.0 or newer.
 - **Your folders your way**: list, compact table or big tiles, sorted by name, date, size or type; folders stay on top and "Episode 2" comes before "Episode 10". Every device keeps your choice.
@@ -47,7 +50,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
 - **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days.
 - **Cut films without loss of quality**: mark the parts to keep or to remove and see them on a bar under the film (green stays, red goes, drag the edges, tap to jump), the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
-- **Several servers** in one web player, and German or English, light or dark, switchable at any time.
+- **Several servers** in one web player, and German or English, light or dark, switchable at any time (light and dark with one click in the bar).
 - **Your data stays yours:** nothing is loaded from other servers, no tracking. The browser talks only to this web player and to your own CryptBridge server.
 
 ## 🖥️ Two ways to run it

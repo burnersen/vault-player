@@ -380,7 +380,22 @@ $r = req("$base/index.php?action=asset&f=../index.php", 'GET');
 check('assets only from the list', $r['status'] === 404);
 $r = req("$base/index.php?action=asset&f=app.css", 'GET');
 check('asset is served as CSS', $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/css') === 0);
-foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js', 'fetch.js'] as $js) {
+foreach (['icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] as $png) {
+    $r = req("$base/index.php?action=asset&f=$png", 'GET');
+    check("$png is served as a PNG", $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'image/png') === 0 && substr($r['body'], 1, 3) === 'PNG');
+}
+$r = req("$base/index.php?action=manifest", 'GET');
+$m = json_decode($r['body'], true);
+check('app manifest without sign in, relative addresses, icons for any and maskable',
+    $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'application/manifest+json') === 0
+    && ($m['start_url'] ?? '') === './' && ($m['scope'] ?? '') === './' && ($m['display'] ?? '') === 'standalone'
+    && count($m['icons'] ?? []) === 3 && strpos($m['icons'][0]['src'], '?action=asset&f=icon-192.png') === 0, $m);
+$r = req("$base/index.php?action=sw", 'GET');
+check('service worker: JavaScript that only answers page loads when the network fails',
+    $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/javascript') === 0
+    && strpos($r['body'], 'r.mode !== "navigate"') !== false && strpos($r['body'], '<script') === false
+    && strpos(implode('', $r['headers']['content-security-policy'] ?? []), "connect-src 'self'") !== false);
+foreach (['app.js', 'viewer.js', 'settings.js', 'browse.js', 'fetch.js', 'search.js'] as $js) {
     $r = req("$base/index.php?action=asset&f=$js", 'GET');
     check("$js is served as JavaScript", $r['status'] === 200 && strpos(implode('', $r['headers']['content-type'] ?? []), 'text/javascript') === 0);
 }

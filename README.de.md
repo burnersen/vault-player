@@ -36,8 +36,11 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 ## ✨ Was es kann
 
 - **Spielt deine Filme im Browser**, direkt von deinem CryptBridge-Server: keine App, kein Download, kein Film läuft über den Webspace. Sofort an jede Stelle springen, Vollbild, Bild im Bild.
+- **Eine App auf jedem Gerät (PWA)**: *Menü > Als App installieren* legt sie auf den Home-Bildschirm des Handys oder, in Chrome und Edge, in ein eigenes Fenster am Desktop, mit eigenem Symbol, ohne die Leisten des Browsers. Braucht https.
 - **Auch auf iPhone und iPad**: gemacht für kleine Bildschirme und Touch, spielt in der Seite, lässt sich auf den Home-Bildschirm legen. Sagt klar, wenn eine Datei dort nicht läuft (MKV, AC-3-Ton), und macht mit einem Klick ein MP4 daraus.
-- **Weiterschauen**: jedes Konto merkt sich, wo es aufgehört hat, auf jedem Gerät; die Startseite zeigt die angefangenen Filme.
+- **Weiterschauen**: jedes Konto merkt sich, wo es aufgehört hat, auf jedem Gerät; die Startseite zeigt die angefangenen Filme. Einen nimmst du mit seinem × raus, oder du klappst die ganze Reihe weg.
+- **Wie ein Dateimanager**: eine Zeile *Hoch zu …* steht immer über den Dateien und bleibt beim Scrollen sichtbar. Am Desktop: Pfeiltasten durch die Liste, Enter öffnet, Rücktaste oder Alt+↑ geht einen Ordner hoch, `/` springt in die Suche.
+- **Suche, die verzeiht**: Teile eines Namens reichen, in beliebiger Reihenfolge, Akzente und Punkte sind egal (`brkng bad` findet `Breaking.Bad.S01E01.mkv`). In diesem Ordner, oder mit einem Klick durch den **ganzen Tresor** mit allen Unterordnern; ganz oben auf einem Server durch alle seine Tresore.
 - **Untertitel** neben dem Film (`Film.srt`, `Film.vtt`, `Film.de.srt`) erscheinen von selbst.
 - **Videos aus dem Netz laden** (Administratoren): die Adresse einer Videodatei oder einer Seite eines Videoportals einfügen, und dein Server lädt sie direkt in den Ordner, auch bei geschlossener Seite. Ankommen tut nur ein echtes Video ab 5 MB; ein misslungener Download hinterlässt nichts. Für Videos, die man nur angemeldet sieht, einmal den Login des Portals unter *Portal-Logins* speichern (siehe [die Browser-Erweiterung](#-browser-erweiterung-cookiestxt)). Braucht CryptBridge ab 0.18.0.
 - **Ordner so, wie du sie magst**: Liste, kompakte Tabelle oder große Kacheln, sortiert nach Name, Datum, Größe oder Dateityp; Ordner bleiben oben und "Folge 2" kommt vor "Folge 10". Jedes Gerät merkt sich deine Wahl.
@@ -45,7 +48,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Du bestimmst, was jedes Konto sieht**: Ordner und einzelne Filme pro Konto anhaken, alles was es gibt oder nichts. Ein angehakter Ordner bringt seine Filme mit, auch neue; ein Ordner, der später entsteht, bleibt verborgen, bis du ihn anhakst. Umbenennen und Verschieben behalten die Haken. Neue Konten sehen nichts, bis du es festlegst.
 - **Ein falscher Klick kostet nichts**: Löschen verschiebt in einen Papierkorb im Tresor, von dort lässt sich alles zurückholen; der Server leert ihn nach 30 Tagen.
 - **Filme schneiden ohne Qualitätsverlust**: Teile zum Behalten oder Entfernen markieren und auf einer Leiste unter dem Film sehen (Grün bleibt, Rot fliegt raus, Ränder ziehen, Tippen springt hin), der Server schneidet mit ffmpeg (ohne neu zu kodieren, in Sekunden) und speichert `Film-cut.mp4`; das Original kann gleich in den Papierkorb. **MKV zu MP4** genauso mit einem Klick.
-- **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell oder dunkel, jederzeit umschaltbar.
+- **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell oder dunkel, jederzeit umschaltbar (hell und dunkel mit einem Klick in der Leiste).
 - **Deine Daten bleiben deine:** nichts wird von fremden Servern geladen, kein Tracking. Der Browser spricht nur mit diesem Web-Player und mit deinem eigenen CryptBridge-Server.
 
 ## 🖥️ Zwei Wege

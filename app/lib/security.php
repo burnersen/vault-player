@@ -107,7 +107,9 @@ function appServeAsset(string $f): void
         'settings.js' => 'text/javascript; charset=utf-8',
         'browse.js' => 'text/javascript; charset=utf-8',
         'fetch.js' => 'text/javascript; charset=utf-8',
+        'search.js' => 'text/javascript; charset=utf-8',
     ];
+    foreach (appIconFiles() as $icon) $types[$icon] = 'image/png';
     if (!isset($types[$f]) || !is_file(APP_DIR . '/assets/' . $f)) {
         http_response_code(404);
         return;

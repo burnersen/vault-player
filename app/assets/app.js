@@ -116,6 +116,8 @@
 
   // Order and view of a folder: browse.js.
   const browse = VaultBrowse({ T, h, button, kindOf, size, date });
+  // The search: search.js.
+  const search = VaultSearch({ srv: (...a) => srv(...a) });
   const redrawFolder = () => {
     renderToolbar();
     renderEntries();
@@ -211,6 +213,7 @@
 
   /** A request to the player service of a server. Gives the JSON answer. */
   async function srv(serverId, scope, method, route, body) {
+    if (method !== "GET") search.forget(serverId); // the folders change: search them afresh
     for (let attempt = 0; attempt < 2; attempt++) {
       const t = await token(serverId, scope, attempt > 0);
       const opt = { method, headers: { Authorization: "Bearer " + t.token }, credentials: "omit", mode: "cors" };
@@ -304,10 +307,13 @@
     el("entries").replaceChildren();
     el("entries").className = "entries";
     el("toolbar").hidden = true;
+    renderScope();
     renderCrumbs();
+    renderUp();
     renderContinue();
     if (here.server === null) {
       showServers();
+      focusCameFrom();
       return;
     }
     message(T("Loading …"));
@@ -318,11 +324,85 @@
       message(entries.length ? "" : T("This folder is empty."));
       renderToolbar();
       renderEntries();
+      focusCameFrom();
     } catch (e) {
       entries = [];
       message(e.message);
     }
   }
+
+  /* --- one folder up, like a file manager ----------------------------------- */
+
+  // From a folder to its parent, from a vault to the list of vaults, from
+  // there to the servers (when there is more than one). null at the top.
+  function upTarget() {
+    if (here.server === null) return null;
+    if (here.path !== "/") return { server: here.server, path: parent(here.path) };
+    return servers.length !== 1 ? { server: null, path: "/" } : null;
+  }
+
+  function renderUp() {
+    const to = upTarget();
+    el("up").hidden = !to;
+    if (!to) return;
+    let name = T("Servers");
+    if (to.server !== null) {
+      const s = serverById(to.server);
+      name = to.path === "/" ? (s ? s.name : "?") : baseName(to.path);
+    }
+    el("up-name").textContent = T("Up to {0}", name);
+    el("up").title = T("One folder up") + " (Alt+↑, ⌫)";
+  }
+
+  // The folder we came up from gets the focus, so the arrow keys go on from there.
+  let cameFrom = null;
+  function goUp() {
+    const to = upTarget();
+    if (!to) return;
+    cameFrom = here.server === null ? null : here.path === "/" ? "server:" + here.server : here.path;
+    go(to.server, to.path);
+  }
+  function focusCameFrom() {
+    if (!cameFrom) return;
+    const b = [...el("entries").querySelectorAll(".entry-main")].find((x) => x.dataset.key === cameFrom);
+    cameFrom = null;
+    if (b) {
+      b.focus();
+      b.scrollIntoView({ block: "nearest" });
+    }
+  }
+  el("up").addEventListener("click", goUp);
+
+  // The keys of a file manager on the desktop: arrows through the list,
+  // Enter opens (a button does that by itself), Backspace or Alt+Up goes up.
+  document.addEventListener("keydown", (ev) => {
+    if (ev.defaultPrevented || openMenu || document.querySelector(".overlay, .viewer")) return;
+    const typing = ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable]");
+    if ((ev.key === "Backspace" && !typing && !ev.altKey && !ev.ctrlKey && !ev.metaKey) ||
+      (ev.key === "ArrowUp" && ev.altKey && !ev.ctrlKey && !ev.metaKey)) {
+      if (upTarget()) {
+        ev.preventDefault();
+        goUp();
+      }
+      return;
+    }
+    if (typing || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (ev.key === "/") {
+      ev.preventDefault();
+      el("filter").focus();
+      return;
+    }
+    if (ev.shiftKey) return;
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1, Home: -1e9, End: 1e9 }[ev.key];
+    if (!step) return;
+    const items = [...el("entries").querySelectorAll(".entry-main")];
+    if (!items.length) return;
+    const at = items.indexOf(document.activeElement);
+    const next = at < 0 && Math.abs(step) === 1 ? 0 : Math.max(0, Math.min(items.length - 1, at + step));
+    ev.preventDefault();
+    items[next].focus();
+    items[next].scrollIntoView({ block: "nearest" });
+  });
 
   function renderCrumbs() {
     const nav = el("crumbs");
@@ -359,9 +439,11 @@
       return;
     }
     message("");
-    servers.forEach((s) => {
+    const filter = el("filter").value.trim();
+    servers.filter((s) => !filter || search.score(s.name, filter) > 0).forEach((s) => {
       const li = h("li", "entry");
       const open = button("entry-main", "", () => go(s.id, "/"));
+      open.dataset.key = "server:" + s.id;
       open.append(h("span", "icon icon-server", ""), h("span", "entry-name", s.name), h("span", "entry-meta", new URL(s.url).host));
       li.append(open);
       el("entries").append(li);
@@ -378,6 +460,11 @@
       .sort((a, b) => b.at - a.at)
       .slice(0, 6);
     el("continue").hidden = !atTop || !items.length;
+    const closed = continueClosed();
+    el("continue-count").textContent = items.length ? "(" + items.length + ")" : "";
+    el("continue-toggle").textContent = closed ? T("Show") : T("Hide");
+    el("continue-toggle").setAttribute("aria-expanded", String(!closed));
+    list.hidden = closed;
     items.forEach((p) => {
       const li = h("li", "card continue-card");
       const name = baseName(p.path);
@@ -388,11 +475,31 @@
       const fill = h("div", "progress-fill");
       fill.style.width = Math.min(100, (100 * p.pos) / p.dur).toFixed(1) + "%";
       bar.append(fill);
-      li.append(open, bar);
-      li.append(button("link muted", T("Remove from the list"), () => forgetProgress(p.server, p.path).then(renderContinue)));
+      const x = button("card-x", "×", () => forgetProgress(p.server, p.path).then(renderContinue));
+      x.title = T("Remove from the list");
+      x.setAttribute("aria-label", T("Remove {0} from the list", name));
+      li.append(open, bar, x);
       list.append(li);
     });
   }
+
+  // Folded or open, remembered per device.
+  function continueClosed() {
+    try {
+      return localStorage.getItem("vp-continue-closed") === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+  el("continue-toggle").addEventListener("click", () => {
+    try {
+      if (continueClosed()) localStorage.removeItem("vp-continue-closed");
+      else localStorage.setItem("vp-continue-closed", "1");
+    } catch (e) {
+      // a browser without storage: it stays open
+    }
+    renderContinue();
+  });
 
   /** Over the folder: the buttons to change it (administrators, inside a vault), then order and view. */
   function renderToolbar() {
@@ -422,12 +529,13 @@
     const list = el("entries");
     list.replaceChildren();
     list.className = "entries view-" + browse.view();
-    const filter = el("filter").value.trim().toLowerCase();
-    const shown = browse.sorted(entries).filter((e) => !filter || e.name.toLowerCase().includes(filter));
+    const filter = el("filter").value.trim();
+    const shown = browse.sorted(entries).filter((e) => !filter || search.score(e.name, filter) > 0);
     if (shown.length && browse.view() === "compact") list.append(browse.head(redrawFolder));
     shown.forEach((e) => {
       const li = h("li", "entry");
       const open = button("entry-main", "", () => openEntry(e));
+      open.dataset.key = e.path;
       open.append(...browse.face(e, kindOf(e)));
       open.title = e.name;
       li.append(open);
@@ -900,19 +1008,94 @@
       if (servers.some((s) => s.admin)) items.push([T("Portal logins"), () => fetcher.loginsDialog()]);
     }
     items.push([T("Change my password"), passwordDialog]);
-    items.push([T("Light or dark"), switchTheme]);
+    if (!isStandalone() && (installPrompt || isApple)) items.push([T("Install as app"), installApp]);
+    items.push([T("Theme: like the system"), () => setTheme("")]);
     items.push([T("Sign out"), signOut]);
     menu(ev.currentTarget, items);
   });
 
-  // System, then light, then dark. Remembered per device in a cookie, so the server sets it before the first paint.
-  function switchTheme() {
+  // Light, dark or like the system ("").  Remembered per device in a cookie,
+  // so the server sets it before the first paint. The button in the bar
+  // switches between light and dark; the menu goes back to the system.
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => {
+    const theme = document.documentElement.dataset.theme;
+    return theme ? theme === "dark" : darkQuery.matches;
+  };
+  function setTheme(next) {
     const root = document.documentElement;
-    const next = { "": "light", light: "dark", dark: "" }[root.dataset.theme || ""];
     if (next) root.dataset.theme = next;
     else delete root.dataset.theme;
     document.cookie = "app_theme=" + next + "; path=" + location.pathname.replace(/[^/]*$/, "") + "; max-age=31536000; samesite=lax";
-    toast(next === "" ? T("Theme: like the system") : next === "light" ? T("Theme: light") : T("Theme: dark"));
+    renderThemeButton();
+    if (!next) toast(T("Theme: like the system"));
+  }
+  function renderThemeButton() {
+    const b = el("theme-button");
+    const dark = isDark();
+    b.replaceChildren(icon(dark ? "sun" : "moon"));
+    const label = dark ? T("Switch to light") : T("Switch to dark");
+    b.title = label;
+    b.setAttribute("aria-label", label);
+  }
+  // A small drawn icon (SVG through the DOM, so the strict CSP stays).
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "svg-icon");
+    const add = (tag, attrs) => {
+      const n = document.createElementNS(ns, tag);
+      Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+      svg.append(n);
+    };
+    if (name === "sun") {
+      add("circle", { cx: 12, cy: 12, r: 4.2 });
+      add("path", { d: "M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" });
+    } else if (name === "folder") {
+      add("path", { d: "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" });
+    } else {
+      add("path", { d: "M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" });
+    }
+    return svg;
+  }
+  el("theme-button").addEventListener("click", () => setTheme(isDark() ? "light" : "dark"));
+  if (darkQuery.addEventListener) darkQuery.addEventListener("change", renderThemeButton);
+  renderThemeButton();
+
+  /* --- the app (PWA) ------------------------------------------------------------ */
+
+  // Chrome and Edge offer the installation through an event; Safari on the
+  // iPhone and iPad only by hand (Share, Add to Home Screen).
+  let installPrompt = null;
+  const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  window.addEventListener("beforeinstallprompt", (ev) => {
+    ev.preventDefault();
+    installPrompt = ev;
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    toast(T("Installed: vault-player is now an app on this device."));
+  });
+  async function installApp() {
+    if (installPrompt) {
+      const p = installPrompt;
+      installPrompt = null;
+      p.prompt();
+      return;
+    }
+    await dialog(T("Install as app"), (box, done) => {
+      box.append(h("p", "", T("In Safari, tap the share button (the square with the arrow), then \"Add to Home Screen\". The web player then opens like an app, without the bars of the browser.")));
+      box.append(h("div", "dialog-buttons", null, button("primary", T("Close"), () => done(null))));
+    });
+  }
+  // Only over https (or on this computer): the browser allows a service worker nowhere else.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("?action=sw").catch(() => {
+      // no app then, the web player works the same
+    });
   }
 
   async function signOut() {
@@ -945,7 +1128,138 @@
     progress = new Map(state.progress.map((p) => [p.server + "|" + p.path, { pos: p.pos, dur: p.dur, at: p.at }]));
   }
 
-  el("filter").addEventListener("input", renderEntries);
+  /* --- search: this folder, or the whole vault --------------------------------- */
+
+  let scopeVault = false;
+  try {
+    scopeVault = localStorage.getItem("vp-search-scope") === "vault";
+  } catch (e) {
+    // no storage: this folder
+  }
+  const searchingVault = () => scopeVault && here.server !== null;
+  // The root of the walk: the vault we are in, or all vaults of the server at its top.
+  const vaultRoot = () => (here.path === "/" ? "/" : "/" + here.path.split("/")[1]);
+
+  function renderScope() {
+    const b = el("search-scope");
+    b.hidden = here.server === null;
+    b.textContent = scopeVault ? (here.path === "/" ? T("All vaults") : T("Whole vault")) : T("Folder");
+    b.setAttribute("aria-pressed", String(scopeVault));
+    b.title = scopeVault ? T("Searching the whole vault. Click to search only this folder.") : T("Searching this folder. Click to search the whole vault with all subfolders.");
+    const ph = here.server === null ? T("Search the servers") : scopeVault ? T("Search the whole vault") : T("Search this folder");
+    el("filter").placeholder = ph;
+    el("filter").setAttribute("aria-label", ph);
+  }
+
+  el("search-scope").addEventListener("click", () => {
+    scopeVault = !scopeVault;
+    try {
+      localStorage.setItem("vp-search-scope", scopeVault ? "vault" : "folder");
+    } catch (e) {
+      // remembered until the page is reloaded
+    }
+    renderScope();
+    onSearch();
+    el("filter").focus();
+  });
+
+  let searchTimer = 0;
+  let searchRun = 0;
+  function onSearch() {
+    clearTimeout(searchTimer);
+    if (here.server === null) {
+      el("entries").replaceChildren();
+      showServers();
+      return;
+    }
+    const q = el("filter").value.trim();
+    if (!searchingVault() || !q) {
+      searchRun++;
+      message(entries.length ? "" : T("This folder is empty."));
+      el("toolbar").hidden = !el("toolbar").childElementCount;
+      renderEntries();
+      return;
+    }
+    searchTimer = setTimeout(() => searchVault(q), 200);
+  }
+
+  function searchVault(q) {
+    const run = ++searchRun;
+    const server = here.server;
+    const root = vaultRoot();
+    el("toolbar").hidden = true;
+    search.walk(server, root, (found) => {
+      if (run !== searchRun) return;
+      const hits = search.find(found.list, q, 300);
+      renderFound(server, hits);
+      let text = found.done ? T("{0} found in {1} folders.", hits.length >= 300 ? "300+" : hits.length, found.folders)
+        : T("Searching … {0} folders so far", found.folders);
+      if (found.cut) text += " " + T("Stopped after {0} folders.", found.folders);
+      if (found.done && !hits.length) text = T("Nothing found for \"{0}\".", q);
+      message(text);
+    });
+  }
+
+  // The hits of a search through the vault: name, folder and size, best first.
+  function renderFound(server, hits) {
+    const list = el("entries");
+    list.replaceChildren();
+    list.className = "entries view-list found";
+    hits.forEach((e) => {
+      const li = h("li", "entry");
+      const open = button("entry-main", "", () => openFound(server, e));
+      open.dataset.key = e.path;
+      open.title = e.path;
+      const where = parent(e.path).slice(1) || "/";
+      open.append(h("span", "icon icon-" + kindOf(e), ""), h("span", "entry-name", e.name),
+        h("span", "entry-meta", [where, e.dir ? "" : size(e.size)].filter(Boolean).join(" · ")));
+      li.append(open);
+      if (!e.dir) {
+        const folder = button("entry-more", "", () => {
+          cameFrom = e.path;
+          go(server, parent(e.path));
+        });
+        folder.append(icon("folder"));
+        folder.title = T("Open the folder");
+        folder.setAttribute("aria-label", T("Open the folder of {0}", e.name));
+        li.append(folder);
+      }
+      list.append(li);
+    });
+  }
+
+  async function openFound(server, e) {
+    if (e.dir) {
+      go(server, e.path);
+      return;
+    }
+    if (kindOf(e) === "file") {
+      try {
+        location.href = await fileUrl(server, e.path, true);
+      } catch (err) {
+        toast(err.message, true);
+      }
+      return;
+    }
+    openViewer(server, e, null);
+  }
+
+  el("filter").addEventListener("input", onSearch);
+  el("filter").addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && el("filter").value) {
+      ev.stopPropagation();
+      el("filter").value = "";
+      onSearch();
+    }
+    if (ev.key === "ArrowDown") {
+      const first = el("entries").querySelector(".entry-main");
+      if (first) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   window.addEventListener("hashchange", show);
 
   reloadState().then(() => {

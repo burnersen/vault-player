@@ -407,3 +407,31 @@ audio.viewer-media { position: static; height: auto; width: min(700px, 92%); bac
   .tree-toggle { width: 36px; height: 36px; }
   .tree-label input { width: 22px; height: 22px; }
 }
+
+/* Search with its scope: this folder or the whole vault (search.js). */
+.search { display: flex; gap: 6px; align-items: center; }
+.search input { flex: 1; min-width: 0; }
+.search-scope { flex: none; border: 1px solid rgba(255, 255, 255, .18); border-radius: var(--radius-s); background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .85); padding: 8px 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.search-scope:hover { background: rgba(255, 255, 255, .18); }
+.search-scope[aria-pressed="true"] { background: var(--amber); border-color: var(--amber); color: #1c3f78; }
+.found .entry-meta { white-space: normal; overflow-wrap: anywhere; }
+
+/* Light or dark in the bar, drawn icons. */
+.tool-icon { padding: 7px 9px; }
+.svg-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.entry-more .svg-icon { width: 17px; height: 17px; }
+
+/* Continue watching: fold it away, take a title out with its X. */
+.continue-head { display: flex; align-items: baseline; gap: 12px; }
+.continue-head h2 { margin: 0; }
+.continue-head .muted { font-weight: 500; font-size: .8em; }
+.continue-head .link { font-size: 13px; font-weight: 600; }
+.continue-card { position: relative; padding-right: 40px; }
+.card-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 0; }
+.card-x:hover, .card-x:focus-visible { background: var(--navy-soft); color: var(--danger); }
+
+/* One folder up: always over the files, stays at the top while scrolling. */
+.up-row { position: sticky; top: env(safe-area-inset-top, 0); z-index: 3; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 6px; padding: 9px 12px; border: 1px dashed var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--navy); font-weight: 600; text-align: left; }
+.up-row:hover, .up-row:focus-visible { border-style: solid; border-color: var(--navy); background: var(--navy-soft); }
+.up-arrow { display: inline-grid; place-items: center; width: 30px; font-size: 18px; }
+.entry-main:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; border-radius: var(--radius-s); }

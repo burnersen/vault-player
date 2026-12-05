@@ -28,7 +28,10 @@ function appHead(string $title): void
     echo '<meta name="apple-mobile-web-app-title" content="', h(APP_NAME), '">', "\n";
     echo '<meta name="format-detection" content="telephone=no">', "\n";
     echo '<meta name="robots" content="noindex, nofollow">', "\n";
-    echo '<link rel="icon" href="data:,">', "\n"; // no favicon request that only ends in a 404
+    // The app (pwa.php): manifest and icons. Addresses relative to index.php.
+    echo '<link rel="manifest" href="?action=manifest">', "\n";
+    echo '<link rel="icon" type="image/png" sizes="192x192" href="', h(appAsset('icon-192.png')), '">', "\n";
+    echo '<link rel="apple-touch-icon" href="', h(appAsset('icon-180.png')), '">', "\n";
     echo '<title>', h($title), '</title>', "\n";
     echo '<link rel="stylesheet" href="', h(appAsset('app.css')), '">', "\n";
     echo '</head>', "\n";
