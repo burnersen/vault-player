@@ -51,6 +51,7 @@ appHead(APP_NAME);
   <ul id="entries" class="entries"></ul>
 </main>
 
+<div id="select-bar" class="select-bar" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script id="texts" type="application/json"><?= json_encode(appTexts(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= h(appAsset('viewer.js')) ?>"></script>

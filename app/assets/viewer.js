@@ -148,7 +148,9 @@ window.VaultViewer = (function () {
    * server {id, name, admin, ffmpeg}, path, name, kind (video|audio|image),
    * siblings [entries of the folder], progress(path) -> {pos, dur}|null,
    * saveProgress(path, pos, dur), forgetProgress(path), startJob(kind, path, params) -> Promise,
-   * onClose(), openFolder() or null (a button "Open the folder" for a file from elsewhere).
+   * onClose(), openFolder() or null (a button "Open the folder" for a file from elsewhere),
+   * neighbour(step) -> the entry before (-1) or after (1) in the folder, or null,
+   * openOther(entry), trash() -> Promise<bool> or null (into the trash, with undo).
    */
   function open(ctx) {
     // The back button (phone, mouse, browser) closes the player and leaves
@@ -174,6 +176,9 @@ window.VaultViewer = (function () {
     cutPanel.hidden = true;
     overlay.append(bar, stage, info, cutPanel);
     document.body.append(overlay);
+    // The keys belong to the player now, not to the row of the list that opened it.
+    overlay.tabIndex = -1;
+    overlay.focus({ preventScroll: true });
     document.body.classList.add("no-scroll");
 
     const state = { ctx, overlay, media: null, timer: 0, saved: 0, closed: false };
@@ -186,6 +191,55 @@ window.VaultViewer = (function () {
         tools.append(button("tool", T("Convert to MP4"), () => convert(state)));
       }
     }
+    // Before and after in the folder: buttons, Page Up and Page Down (also P and N).
+    const before = ctx.neighbour ? ctx.neighbour(-1) : null;
+    const after = ctx.neighbour ? ctx.neighbour(1) : null;
+    if (before || after) {
+      const prev = button("tool icon-tool", "", () => before && ctx.openOther(before));
+      const next = button("tool icon-tool", "", () => after && ctx.openOther(after));
+      prev.append(icon("prev"));
+      next.append(icon("next"));
+      prev.disabled = !before;
+      next.disabled = !after;
+      prev.title = before ? T("Before: {0}", before.name) + " (Page Up)" : "";
+      next.title = after ? T("Next: {0}", after.name) + " (Page Down)" : "";
+      prev.setAttribute("aria-label", T("Previous file"));
+      next.setAttribute("aria-label", T("Next file"));
+      // Next to the play button for films and sound (controlsFor), in the bar for pictures.
+      state.nav = [prev, next];
+    }
+    // Delete twice within 3 seconds (button or Delete key): into the trash, then on to the next file.
+    let armedUntil = 0;
+    let deleter = null;
+    const deleteNow = async () => {
+      const then = after || before;
+      if (!(await ctx.trash())) return;
+      if (current !== state) return;
+      if (then) ctx.openOther(then);
+      else close();
+    };
+    const arm = () => {
+      if (Date.now() < armedUntil) {
+        armedUntil = 0;
+        deleter.disabled = true;
+        deleteNow().finally(() => { deleter.disabled = false; });
+        return;
+      }
+      armedUntil = Date.now() + 3000;
+      deleter.classList.add("armed");
+      deleter.textContent = T("Really delete?");
+      setTimeout(() => {
+        if (Date.now() < armedUntil) return;
+        deleter.classList.remove("armed");
+        deleter.textContent = T("Delete");
+      }, 3050);
+    };
+    if (ctx.trash) {
+      deleter = button("tool delete-tool", T("Delete"), arm);
+      deleter.title = T("Into the trash: tap twice (or press Delete twice).");
+    }
+    state.keys = { before, after, arm: ctx.trash ? arm : null };
+
     if (ctx.openFolder) {
       const folder = button("tool", T("Open the folder"), () => {
         close("stay");
@@ -201,16 +255,63 @@ window.VaultViewer = (function () {
         ctx.toast(e.message, true);
       }
     }));
+    if (deleter) tools.append(deleter);
 
     state.onKey = (ev) => {
       if (ev.key === "Escape" && !document.querySelector(".overlay")) close();
-      if (!state.media || ev.target.closest("input, textarea, select")) return;
-      if (!cutPanel.hidden && (ev.key === "i" || ev.key === "I")) markStart(state);
-      if (!cutPanel.hidden && (ev.key === "o" || ev.key === "O")) markEnd(state);
+      if (document.querySelector(".overlay") || ev.target.closest("input, textarea, select") || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const k = state.keys;
+      const typed = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
+      if ((typed === "PageDown" || (typed === "n" && cutPanel.hidden)) && k.after) {
+        ev.preventDefault();
+        ctx.openOther(k.after);
+        return;
+      }
+      if ((typed === "PageUp" || (typed === "p" && cutPanel.hidden)) && k.before) {
+        ev.preventDefault();
+        ctx.openOther(k.before);
+        return;
+      }
+      if (typed === "Delete" && k.arm) {
+        ev.preventDefault();
+        k.arm();
+        return;
+      }
+      if (!state.media) return;
+      if (!cutPanel.hidden && typed === "i") markStart(state);
+      if (!cutPanel.hidden && typed === "o") markEnd(state);
+      if (ev.defaultPrevented || ev.target.closest(".cut") || !state.controls) return;
+      const c = state.controls;
+      if (typed === " " || typed === "k") {
+        if (ev.target.closest(".viewer button")) return; // Space on a button of the player presses it
+        ev.preventDefault();
+        c.play();
+      } else if (typed === "ArrowLeft" || typed === "j") {
+        ev.preventDefault();
+        c.jump(ev.shiftKey ? -60 : -10);
+      } else if (typed === "ArrowRight" || typed === "l") {
+        ev.preventDefault();
+        c.jump(ev.shiftKey ? 60 : 10);
+      } else if (typed === "ArrowUp" || typed === "ArrowDown") {
+        ev.preventDefault();
+        c.volume(typed === "ArrowUp" ? 0.1 : -0.1);
+      } else if (typed === "m") {
+        c.mute();
+      } else if (typed === "f") {
+        c.fullscreen();
+      } else if (typed === "c") {
+        c.subtitles();
+      } else if (typed === ">" || typed === "<") {
+        c.speed(typed === ">" ? 1 : -1);
+      } else if (/^[0-9]$/.test(typed) && isFinite(state.media.duration)) {
+        state.media.currentTime = state.media.duration * Number(typed) / 10;
+        c.osd(clock(state.media.currentTime));
+      }
     };
     document.addEventListener("keydown", state.onKey);
 
     if (ctx.kind === "image") {
+      if (state.nav) tools.prepend(...state.nav);
       const img = h("img", "viewer-image");
       img.alt = ctx.name;
       stage.append(img);
@@ -220,16 +321,236 @@ window.VaultViewer = (function () {
     playMedia(state, stage, info);
   }
 
+  /* --- the bar under the film: big buttons, the same as the keys -------- */
+
+  const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  const store = {
+    get(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        localStorage.setItem(key, String(value));
+      } catch (e) {
+        // no storage: only for this film
+      }
+    },
+  };
+
+  // Small drawn icons (SVG through the DOM, the CSP stays strict).
+  const ICONS = {
+    play: "M8 5v14l11-7z",
+    prev: "M5 5h2.5v14H5zM20 5v14L9 12z",
+    next: "M16.5 5H19v14h-2.5zM4 5v14l11-7z",
+    pause: "M7 5h4v14H7zM13 5h4v14h-4z",
+    back: "M11 18V6l-8.5 6zM21 18V6l-8.5 6z",
+    fwd: "M13 6v12l8.5-6zM3 6v12l8.5-6z",
+    sound: "M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12",
+    mute: "M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5",
+    full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+    subs: "M3 5h18v14H3zM7 11h3M12 11h5M7 15h7M16 15h1",
+    pip: "M3 5h18v14H3zM12 12h7v5h-7z",
+  };
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "svg-icon" + (["play", "pause", "back", "fwd", "prev", "next"].includes(name) ? " filled" : ""));
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", ICONS[name]);
+    svg.append(p);
+    return svg;
+  }
+
+  /**
+   * controlsFor builds the bar under the film and gives the functions the
+   * keys use too: play, jump(seconds), volume(step), mute, speed(step),
+   * fullscreen, osd(text). Volume, mute and speed stay on this device.
+   */
+  function controlsFor(state, media, stage) {
+    const T = state.ctx.T;
+    const vol = parseFloat(store.get("vp-volume"));
+    if (vol >= 0 && vol <= 1) media.volume = vol;
+    media.muted = store.get("vp-muted") === "1";
+    const rate = parseFloat(store.get("vp-rate"));
+    if (RATES.includes(rate)) media.defaultPlaybackRate = media.playbackRate = rate;
+
+    const osdBox = h("div", "viewer-osd");
+    osdBox.hidden = true;
+    stage.append(osdBox);
+    let osdTimer = 0;
+    const osd = (text) => {
+      osdBox.textContent = text;
+      osdBox.hidden = false;
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => { osdBox.hidden = true; }, 900);
+    };
+    const iconButton = (name, label, fn) => {
+      const b = button("tool icon-tool", "", fn);
+      b.append(icon(name));
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      return b;
+    };
+
+    const play = () => {
+      if (media.paused || media.ended) media.play().catch(() => { /* the browser says why */ });
+      else media.pause();
+    };
+    const jump = (s) => {
+      if (!isFinite(media.duration)) return;
+      media.currentTime = Math.max(0, Math.min(media.duration - 0.1, media.currentTime + s));
+      osd((s > 0 ? "+" : "−") + Math.abs(s) + " s · " + clock(media.currentTime));
+    };
+    const volume = (step) => {
+      media.muted = false;
+      media.volume = Math.max(0, Math.min(1, Math.round((media.volume + step) * 10) / 10));
+      osd(T("Volume {0} %", Math.round(media.volume * 100)));
+    };
+    const mute = () => {
+      media.muted = !media.muted;
+      osd(media.muted ? T("Sound off") : T("Sound on"));
+    };
+    const speed = (step) => {
+      const i = Math.max(0, Math.min(RATES.length - 1, RATES.indexOf(media.playbackRate) + step));
+      media.playbackRate = RATES[i < 0 ? 2 : i];
+      osd(T("Speed {0}×", String(media.playbackRate).replace(".", ",")));
+    };
+    const fullscreen = () => {
+      const fs = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fs) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        return;
+      }
+      // The iPhone lets only the video itself go full screen (the system's own player).
+      const go = media.requestFullscreen || media.webkitRequestFullscreen || media.webkitEnterFullscreen;
+      if (!go) return;
+      try {
+        const p = go.call(media);
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {
+        // no full screen here
+      }
+    };
+
+    const playBtn = iconButton("play", T("Play or pause (Space)"), play);
+    const muteBtn = iconButton("sound", T("Sound on or off (M)"), mute);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "1";
+    slider.step = "0.05";
+    slider.className = "viewer-volume";
+    slider.setAttribute("aria-label", T("Volume"));
+    slider.addEventListener("input", () => {
+      media.muted = false;
+      media.volume = parseFloat(slider.value);
+    });
+    const rateBtn = button("tool rate-tool", "1×", () => {
+      const i = RATES.indexOf(media.playbackRate);
+      media.playbackRate = RATES[(i + 1) % RATES.length];
+    });
+    rateBtn.title = T("Speed (< and >)");
+    // The time line: drag or tap to jump.
+    const seek = document.createElement("input");
+    seek.type = "range";
+    seek.min = "0";
+    seek.max = "1000";
+    seek.value = "0";
+    seek.className = "viewer-seek";
+    seek.setAttribute("aria-label", T("Position in the film"));
+    let dragging = false;
+    seek.addEventListener("input", () => {
+      dragging = true;
+      if (isFinite(media.duration)) {
+        media.currentTime = media.duration * seek.value / 1000;
+        osd(clock(media.currentTime));
+      }
+    });
+    seek.addEventListener("change", () => { dragging = false; });
+    // Subtitles: off, then each track in turn.
+    const subsBtn = iconButton("subs", T("Subtitles (C)"), () => subtitles());
+    const subtitles = () => {
+      const tracks = [...media.textTracks].filter((t) => t.kind === "subtitles" || t.kind === "captions");
+      if (!tracks.length) return;
+      const on = tracks.findIndex((t) => t.mode === "showing");
+      tracks.forEach((t) => { t.mode = "disabled"; });
+      const next = on + 1 < tracks.length ? tracks[on + 1] : null;
+      if (next) next.mode = "showing";
+      osd(next ? T("Subtitles: {0}", next.label || next.language || "1") : T("Subtitles off"));
+      sync();
+    };
+    // A click on the film plays or pauses it, a double click goes full screen.
+    let clickTimer = 0;
+    media.addEventListener("click", () => {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(play, 220);
+    });
+    media.addEventListener("dblclick", () => {
+      clearTimeout(clickTimer);
+      fullscreen();
+    });
+    const nav = state.nav || [null, null];
+    const bar = h("div", "viewer-controls", null, seek, nav[0],
+      iconButton("back", T("10 seconds back (←, Shift: 1 minute)"), () => jump(-10)),
+      playBtn,
+      iconButton("fwd", T("10 seconds ahead (→, Shift: 1 minute)"), () => jump(10)), nav[1],
+      h("span", "viewer-time", ""),
+      h("span", "viewer-gap", ""),
+      subsBtn, muteBtn, slider, rateBtn);
+    if (media.tagName === "VIDEO" && document.pictureInPictureEnabled) {
+      bar.append(iconButton("pip", T("Picture in picture"), () => {
+        (document.pictureInPictureElement ? document.exitPictureInPicture() : media.requestPictureInPicture()).catch(() => {});
+      }));
+    }
+    if (media.tagName === "VIDEO") bar.append(iconButton("full", T("Full screen (F)"), fullscreen));
+    bar.append(h("div", "viewer-keys", T("Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · Del twice delete")));
+    stage.after(bar);
+
+    const time = bar.querySelector(".viewer-time");
+    const sync = () => {
+      playBtn.replaceChildren(icon(media.paused || media.ended ? "play" : "pause"));
+      muteBtn.replaceChildren(icon(media.muted || media.volume === 0 ? "mute" : "sound"));
+      slider.value = String(media.muted ? 0 : media.volume);
+      rateBtn.textContent = String(media.playbackRate).replace(".", ",") + "×";
+      time.textContent = isFinite(media.duration) ? clock(media.currentTime) + " / " + clock(media.duration) : "";
+      if (!dragging && isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round(1000 * media.currentTime / media.duration));
+      const tracks = [...media.textTracks].filter((t) => t.kind === "subtitles" || t.kind === "captions");
+      subsBtn.hidden = !tracks.length;
+      subsBtn.classList.toggle("on", tracks.some((t) => t.mode === "showing"));
+    };
+    ["play", "pause", "ended", "volumechange", "ratechange", "timeupdate", "seeked", "loadedmetadata"].forEach((ev) => media.addEventListener(ev, sync));
+    media.textTracks.addEventListener("addtrack", sync);
+    media.textTracks.addEventListener("change", sync);
+    media.addEventListener("volumechange", () => {
+      store.set("vp-volume", media.volume);
+      store.set("vp-muted", media.muted ? "1" : "0");
+    });
+    media.addEventListener("ratechange", () => {
+      store.set("vp-rate", media.playbackRate);
+      media.defaultPlaybackRate = media.playbackRate;
+    });
+    sync();
+    return { play, jump, volume, mute, speed, fullscreen, osd, subtitles };
+  }
+
   async function playMedia(state, stage, info) {
     const ctx = state.ctx, T = ctx.T;
     const media = document.createElement(ctx.kind === "audio" ? "audio" : "video");
-    media.controls = true;
+    // The bar under the film (controlsFor) replaces the browser's own controls.
+    media.controls = false;
     media.autoplay = true;
     media.preload = "auto";
     media.setAttribute("playsinline", "");
     media.className = "viewer-media";
     stage.append(media);
     state.media = media;
+    state.controls = controlsFor(state, media, stage);
 
     let probed = null;
     const checking = ctx.server.ffmpeg && ctx.kind === "video" ? ctx.probe(ctx.path) : Promise.resolve(null);
