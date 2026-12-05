@@ -255,7 +255,8 @@ window.VaultViewer = (function () {
         ctx.toast(e.message, true);
       }
     }));
-    if (deleter) tools.append(deleter);
+    // Delete stands first, far from ✕ and apart from the others: a tap meant for ✕ cannot meet it.
+    if (deleter) tools.prepend(deleter);
 
     state.onKey = (ev) => {
       if (ev.key === "Escape" && !document.querySelector(".overlay")) close();
@@ -558,11 +559,9 @@ window.VaultViewer = (function () {
     state.media = media;
     state.controls = controlsFor(state, media, stage);
     if (ctx.kind === "video" && window.VaultTouch) {
-      // The iPhone sets the volume only through the browser's audio path, and that needs CORS.
-      if (VaultTouch.wantsCors()) media.crossOrigin = "anonymous";
       const c = state.controls;
       state.touch = VaultTouch.attach({
-        overlay: state.overlay, stage, media, T, osd: c.osd, jump: c.jump, play: c.play,
+        overlay: state.overlay, stage, media, T, toast: ctx.toast, osd: c.osd, jump: c.jump, play: c.play,
         cutting: () => !state.overlay.querySelector(".cut").hidden,
       });
     }
@@ -620,20 +619,6 @@ window.VaultViewer = (function () {
     media.addEventListener("error", async () => {
       if (state.closed) return;
       const err = media.error;
-      // A server that does not answer CORS for this page: load again without, as before.
-      if (media.crossOrigin && !media.dataset.noCors) {
-        media.dataset.noCors = "1";
-        const at = media.currentTime;
-        media.removeAttribute("crossorigin");
-        try {
-          media.src = await ctx.fileUrl(ctx.path, false, true);
-          if (at) media.currentTime = at;
-          media.play().catch(() => {});
-          return;
-        } catch (e) {
-          /* explained below */
-        }
-      }
       if (err && err.code === err.MEDIA_ERR_NETWORK && retried < 2) {
         retried++;
         const at = media.currentTime;

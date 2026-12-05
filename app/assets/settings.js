@@ -128,7 +128,7 @@ window.VaultSettings = function (ui) {
         }
         list.replaceChildren();
         users.forEach((u) => {
-          const li = h("li", "trash-row");
+          const li = h("li", "trash-row account-row");
           li.append(h("div", "", null, h("strong", "", u.name + (u.id === ui.me().id ? " (" + T("you") + ")" : "")),
             h("div", "hint", u.is_admin ? T("Administrator: may change files, servers and accounts") : T("User: may watch"))));
           const act = async (body) => {

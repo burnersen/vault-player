@@ -304,6 +304,7 @@
   }
 
   async function show() {
+    if (!me) return; // an address change before the first state came: the start shows it
     closeMenu();
     here = readHash();
     if (here.server !== null && !serverById(here.server)) here = { server: null, path: "/" };
@@ -715,7 +716,8 @@
     const m = h("div", "menu");
     m.setAttribute("role", "menu");
     items.forEach(([text, fn, danger]) => {
-      const b = button(danger ? "danger-text" : "", text, () => {
+      // What deletes or signs out stands apart, with a line over it, so a finger does not slip onto it.
+      const b = button(danger === "apart" ? "menu-apart" : danger ? "danger-text menu-apart" : "", text, () => {
         closeMenu();
         fn();
       });
@@ -1032,8 +1034,10 @@
     const move = button("ghost", T("Move"), () => moveEntries(list[0].sid, list.map((x) => x.e)));
     const trash = button("primary danger-bg", T("Move to the trash"), () => trashSelected());
     move.disabled = trash.disabled = !n || new Set(list.map((x) => x.sid)).size > 1;
-    bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move, trash,
-      button("ghost", T("Cancel"), () => startSelecting(false)));
+    // The trash button last, apart from the others; the list leaves room for the whole bar under it.
+    bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move,
+      button("ghost", T("Cancel"), () => startSelecting(false)), trash);
+    document.documentElement.style.setProperty("--select-h", bar.offsetHeight + "px");
   }
 
   function trashSelected() {
@@ -1264,7 +1268,7 @@
     items.push([T("Change my password"), passwordDialog]);
     if (!isStandalone() && (installPrompt || isApple)) items.push([T("Install as app"), installApp]);
     items.push([T("Theme: like the system"), () => setTheme("")]);
-    items.push([T("Sign out"), signOut]);
+    items.push([T("Sign out"), signOut, "apart"]);
     menu(ev.currentTarget, items);
   });
 
@@ -1378,6 +1382,21 @@
   const fetcher = VaultFetch({ T, h, button, input, field, dialog, confirmDialog, toast, srv, startJob, servers: () => servers });
 
   /* --- start ----------------------------------------------------------------- */
+
+  // A tab left open over an update (Safari keeps them for days) would go on with the old
+  // scripts: back on the screen, it looks for a new version and loads it, when nothing is open.
+  let versionCheckedAt = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || Date.now() - versionCheckedAt < 60000) return;
+    versionCheckedAt = Date.now();
+    try {
+      const state = await api("state");
+      const busy = document.querySelector(".viewer, .overlay, .menu") || selecting;
+      if (state.version && state.version !== document.body.dataset.version && !busy) location.reload();
+    } catch (e) {
+      // offline or signed out: the next request says so
+    }
+  });
 
   async function reloadState() {
     const state = await api("state");

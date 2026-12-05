@@ -3,11 +3,14 @@
    SPDX-License-Identifier: AGPL-3.0-only
 
    Fingers on a film, for phones and tablets only: up and down on the left
-   half makes the picture lighter or darker, on the right half louder or
-   quieter; sideways seeks, with the time to come shown big; a double tap
-   on a side jumps 10 seconds; two fingers apart or together fill the
-   screen or show the whole picture. Held sideways the film fills the
-   screen (the cinema mode), and a tap shows or hides the buttons.
+   half makes the picture lighter or darker; sideways seeks, with the time
+   to come shown big; a double tap on a side jumps 10 seconds; two fingers
+   apart or together fill the screen or show the whole picture. Held
+   sideways the film fills the screen (the cinema mode), and a tap shows or
+   hides the buttons: over the film only the title and the close button,
+   the bar to play; delete, cut and the others stay in the upright view.
+   A button that just came into view takes no tap for a moment, so the
+   tap that called the buttons cannot press one of them.
 
    Only real fingers count: every event is checked for pointerType "touch",
    and on a computer (a mouse that hovers) nothing of this is even set up.
@@ -24,26 +27,6 @@ window.VaultTouch = (function () {
   /** A phone or a tablet: fingers, no mouse that hovers. A laptop with a touch screen is no. */
   function isTouchDevice() {
     return (query("(hover: none) and (pointer: coarse)") || IPAD) && navigator.maxTouchPoints > 0;
-  }
-
-  /** The iPhone and iPad let no page set the volume of a film (it stays at 100 %). */
-  const VOLUME_FIXED = (function () {
-    try {
-      const a = document.createElement("audio");
-      a.volume = 0.5;
-      return a.volume !== 0.5;
-    } catch (e) {
-      return true;
-    }
-  })();
-
-  /**
-   * wantsCors: whether a film should be loaded with crossOrigin, so its
-   * sound may go through the browser's audio path (the only volume the
-   * iPhone allows a page). The CryptBridge server answers CORS for this page.
-   */
-  function wantsCors() {
-    return isTouchDevice() && VOLUME_FIXED && !!(window.AudioContext || window.webkitAudioContext);
   }
 
   const store = {
@@ -73,8 +56,6 @@ window.VaultTouch = (function () {
 
   const ICONS = {
     sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
-    sound: "M4 9v6h4l5 4V5L8 9zM16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12",
-    mute: "M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5",
   };
   function icon(name) {
     const ns = "http://www.w3.org/2000/svg";
@@ -100,9 +81,10 @@ window.VaultTouch = (function () {
   const MOVE = 12;      // px before a touch counts as a swipe
   const DOUBLE_MS = 260; // a second tap within this is a double tap
   const HIDE_MS = 3000;  // the buttons of the cinema mode go after this, while the film plays
+  const GUARD_MS = 450;  // a button that just came into view takes no tap for this long
 
   /**
-   * attach: o = {overlay, stage, media, T, osd(text), jump(seconds), play(),
+   * attach: o = {overlay, stage, media, T, toast(text), osd(text), jump(seconds), play(),
    * cutting() -> bool}. Returns null on a computer, else
    * {fullscreen() -> bool (false: let the viewer do its own), cutChanged(), close()}.
    */
@@ -118,45 +100,6 @@ window.VaultTouch = (function () {
       media.style.filter = Math.abs(bright - 1) < 0.01 ? "" : "brightness(" + bright.toFixed(2) + ")";
     };
     applyBright();
-
-    /* --- louder and quieter: the film's volume, or on the iPhone the audio path --- */
-    let audio = null; // {ctx, gain}
-    let gainLevel = parseFloat(store.get("vp-gain"));
-    if (!(gainLevel >= 0 && gainLevel <= 1)) gainLevel = 1;
-    const audioPath = () => {
-      if (audio) return audio;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!VOLUME_FIXED || !AC || media.crossOrigin !== "anonymous" || media.dataset.noCors) return null;
-      try {
-        // Without this the iPhone's silent switch would mute the film once it goes through here.
-        if (navigator.audioSession) navigator.audioSession.type = "playback";
-        const ctx = new AC();
-        const source = ctx.createMediaElementSource(media);
-        const gain = ctx.createGain();
-        source.connect(gain);
-        gain.connect(ctx.destination);
-        gain.gain.value = gainLevel;
-        audio = { ctx, gain };
-      } catch (e) {
-        return null;
-      }
-      return audio;
-    };
-    const volumeNow = () => (VOLUME_FIXED ? gainLevel : media.muted ? 0 : media.volume);
-    const setVolume = (v) => {
-      v = Math.max(0, Math.min(1, v));
-      if (VOLUME_FIXED) {
-        const a = audioPath();
-        if (!a) return false;
-        gainLevel = v;
-        a.gain.gain.value = v;
-        store.set("vp-gain", v.toFixed(2));
-      } else {
-        media.muted = false;
-        media.volume = v;
-      }
-      return true;
-    };
 
     /* --- the signs while a finger moves --- */
     const level = h("div", "touch-level");
@@ -189,9 +132,12 @@ window.VaultTouch = (function () {
     const standalone = query("(display-mode: standalone)") || navigator.standalone === true;
     const landscape = window.matchMedia ? window.matchMedia("(orientation: landscape)") : null;
 
+    let shownAt = 0;
     const chrome = (show) => {
       clearTimeout(hideTimer);
-      overlay.classList.toggle("chrome-off", cinema && !show);
+      const off = cinema && !show;
+      if (!off && overlay.classList.contains("chrome-off")) shownAt = Date.now();
+      overlay.classList.toggle("chrome-off", off);
       if (cinema && show && !media.paused) hideTimer = setTimeout(() => chrome(false), HIDE_MS);
     };
     const enterReal = () => {
@@ -224,6 +170,11 @@ window.VaultTouch = (function () {
       cinema = on;
       byButton = on && !!button;
       overlay.classList.toggle("cinema", on);
+      // Safari on the iPhone keeps its bars over a page; only the app from the home screen has none. Said once.
+      if (on && !realFull && !standalone && o.toast && !store.get("vp-cinema-hint")) {
+        store.set("vp-cinema-hint", "1");
+        o.toast(T("Without the bars of the browser: Share > Add to Home Screen, then open vault-player from there."));
+      }
       if (on) enterReal();
       else leaveReal();
       chrome(true);
@@ -255,6 +206,16 @@ window.VaultTouch = (function () {
       if (cinema && ev.pointerType === "touch" && !ev.target.closest(".viewer-stage")) chrome(true);
     };
     overlay.addEventListener("pointerdown", onChromeTouch);
+    // A button pressed while hidden, or in the first moment after it came into view, was not meant.
+    const guard = (ev) => {
+      if (!cinema || !ev.target.closest || !ev.target.closest("button, input, select, a")) return;
+      if (overlay.classList.contains("chrome-off") || Date.now() - shownAt < GUARD_MS) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    };
+    overlay.addEventListener("click", guard, true);
+    overlay.addEventListener("input", guard, true);
 
     /* --- the fingers --- */
     const fingers = new Map(); // pointerId -> {x, y}
@@ -329,13 +290,7 @@ window.VaultTouch = (function () {
           g.kind = "bright";
           g.from = bright;
         } else {
-          g.kind = "volume";
-          g.from = volumeNow();
-          if (VOLUME_FIXED && !audioPath()) {
-            g.kind = "none";
-            o.osd(T("Volume with the buttons of the device"));
-            return;
-          }
+          g.kind = "none"; // the right half up and down: nothing, on purpose
         }
       }
       const box = stage.getBoundingClientRect();
@@ -347,9 +302,6 @@ window.VaultTouch = (function () {
         if (Math.abs(bright - 1) < 0.04) bright = 1; // normal is easy to find again
         applyBright();
         showLevel("left", "sun", (bright - BRIGHT_MIN) / (BRIGHT_MAX - BRIGHT_MIN), Math.round(bright * 100) + " %");
-      } else if (g.kind === "volume") {
-        const v = Math.max(0, Math.min(1, g.from - dy / (ht * 0.75)));
-        if (setVolume(v)) showLevel("right", v === 0 ? "mute" : "sound", v, Math.round(v * 100) + " %");
       } else if (g.kind === "seek") {
         const f = dx / w;
         const secs = Math.sign(f) * Math.pow(Math.abs(f), 1.5) * seekSpan();
@@ -386,12 +338,6 @@ window.VaultTouch = (function () {
       if (ev.pointerType !== "touch" || !fingers.has(ev.pointerId)) return;
       fingers.delete(ev.pointerId);
       media.dataset.touchAt = String(Date.now());
-      // The end of a touch counts as a tap for the browser: the moment the iPhone lets the audio
-      // path start. A level other than 100 % from before needs it from the first touch on.
-      if (VOLUME_FIXED && (audio || gainLevel < 1) && ev.type === "pointerup") {
-        const a = audioPath();
-        if (a && a.ctx.state !== "running") a.ctx.resume().catch(() => {});
-      }
       if (pinch) {
         if (!fingers.size) pinch = null;
         return;
@@ -453,11 +399,9 @@ window.VaultTouch = (function () {
         document.removeEventListener("fullscreenchange", onFullChange);
         document.removeEventListener("webkitfullscreenchange", onFullChange);
         leaveReal();
-        if (audio) audio.ctx.close().catch(() => {});
-        audio = null;
       },
     };
   }
 
-  return { attach, wantsCors, isTouchDevice };
+  return { attach, isTouchDevice };
 })();
