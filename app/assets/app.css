@@ -497,6 +497,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .viewer.cinema .viewer-stage { position: absolute; inset: 0; min-height: 0; }
 .viewer.cinema .viewer-media { background: #000; }
 .viewer.cinema .viewer-bar, .viewer.cinema .viewer-controls { position: absolute; left: 0; right: 0; z-index: 3; transition: opacity .25s; }
+.viewer.cinema .viewer-tools { display: none; }
+.viewer.cinema .viewer-close { min-width: 52px; min-height: 48px; font-size: 18px; }
 .viewer.cinema .viewer-bar { top: 0; background: linear-gradient(rgba(0, 0, 0, .8), rgba(0, 0, 0, 0)); padding-bottom: 26px; }
 .viewer.cinema .viewer-controls { bottom: 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .85)); padding-top: 28px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 .viewer.cinema .viewer-info { position: absolute; z-index: 3; top: 70px; left: 50%; transform: translateX(-50%); max-width: 88%; border-radius: 12px; transition: opacity .25s; }

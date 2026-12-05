@@ -1379,6 +1379,21 @@
 
   /* --- start ----------------------------------------------------------------- */
 
+  // A tab left open over an update (Safari keeps them for days) would go on with the old
+  // scripts: back on the screen, it looks for a new version and loads it, when nothing is open.
+  let versionCheckedAt = Date.now();
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || Date.now() - versionCheckedAt < 60000) return;
+    versionCheckedAt = Date.now();
+    try {
+      const state = await api("state");
+      const busy = document.querySelector(".viewer, .overlay, .menu") || selecting;
+      if (state.version && state.version !== document.body.dataset.version && !busy) location.reload();
+    } catch (e) {
+      // offline or signed out: the next request says so
+    }
+  });
+
   async function reloadState() {
     const state = await api("state");
     me = state.me;

@@ -19,7 +19,7 @@ require __DIR__ . '/parts.php';
 
 appHead(APP_NAME);
 ?>
-<body data-csrf="<?= h($me['csrf']) ?>">
+<body data-csrf="<?= h($me['csrf']) ?>" data-version="<?= h(APP_VERSION) ?>">
 <header class="topbar">
   <div class="brand">
     <span class="brand-name"><?= h(APP_NAME) ?></span>
