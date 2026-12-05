@@ -2,8 +2,9 @@
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: AGPL-3.0-only
 //
-// The search: a forgiving comparison of names ("brkng bad" finds
-// "Breaking.Bad.S01E01.mkv") and the walk through all folders under one
+// The search: a comparison of names that ignores case, accents and
+// separators ("break bad" finds "Breaking.Bad.S01E01.mkv", the parts in the
+// order typed) and the walk through all folders under one
 // folder. The CryptBridge server only lists one folder at a time, so the
 // walk asks for every folder, four at once, and keeps what it found for a
 // few minutes: the next search in the same vault is instant.
@@ -19,33 +20,23 @@ window.VaultSearch = function (ctx) {
       .replace(/ß/g, "ss").replace(/[._\-()[\]{},+]+/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  // Letters in this order, gaps allowed: "brkng" in "breaking".
-  function inOrder(word, text) {
-    let at = 0;
-    for (const ch of word) {
-      at = text.indexOf(ch, at);
-      if (at < 0) return false;
-      at++;
-    }
-    return true;
-  }
-
   /**
    * score of a name for a search: 0 = no match, higher = better. Every word
-   * of the search has to be found, as a part of the name or, less good, as
-   * letters in order. The start of a word and the whole name count extra.
+   * of the search has to be a part of the name, in the order typed:
+   * "break bad" finds "Breaking.Bad.mkv", "bad break" does not. A word that
+   * starts where a word of the name starts, and the whole name, count extra.
    */
   function score(name, query) {
     const text = fold(name);
     const words = fold(query).split(" ").filter(Boolean);
     if (!words.length) return 1;
     let total = 0;
+    let from = 0;
     for (const w of words) {
-      const at = text.indexOf(w);
-      if (at === 0 || (at > 0 && text[at - 1] === " ")) total += 30;
-      else if (at > 0) total += 20;
-      else if (w.length >= 2 && inOrder(w, text.replace(/ /g, ""))) total += 5;
-      else return 0;
+      const at = text.indexOf(w, from);
+      if (at < 0) return 0;
+      total += at === 0 || text[at - 1] === " " ? 30 : 20;
+      from = at + w.length;
     }
     if (fold(String(name).replace(/\.[^.]*$/, "")) === words.join(" ")) total += 50;
     return total - Math.min(10, text.length / 20);

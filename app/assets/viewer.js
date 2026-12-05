@@ -148,16 +148,20 @@ window.VaultViewer = (function () {
    * server {id, name, admin, ffmpeg}, path, name, kind (video|audio|image),
    * siblings [entries of the folder], progress(path) -> {pos, dur}|null,
    * saveProgress(path, pos, dur), forgetProgress(path), startJob(kind, path, params) -> Promise,
-   * onClose().
+   * onClose(), openFolder() or null (a button "Open the folder" for a file from elsewhere).
    */
   function open(ctx) {
-    close();
+    // The back button (phone, mouse, browser) closes the player and leaves
+    // the page as it was, with a search and its hits.
+    const already = !!current;
+    close("stay");
+    if (!already && !(history.state && history.state.vpViewer)) history.pushState({ vpViewer: true }, "");
     const T = ctx.T;
     const overlay = h("div", "viewer");
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", ctx.name);
     const title = h("div", "viewer-title selectable", ctx.name);
-    const closer = button("tool accent viewer-close", "✕", close);
+    const closer = button("tool accent viewer-close", "✕", () => close());
     closer.setAttribute("aria-label", T("Close"));
     closer.title = T("Close");
     const bar = h("div", "viewer-bar", null, title);
@@ -181,6 +185,14 @@ window.VaultViewer = (function () {
       if (!/\.mp4$/i.test(ctx.name)) {
         tools.append(button("tool", T("Convert to MP4"), () => convert(state)));
       }
+    }
+    if (ctx.openFolder) {
+      const folder = button("tool", T("Open the folder"), () => {
+        close("stay");
+        ctx.openFolder();
+      });
+      folder.title = T("Open the folder");
+      tools.append(folder);
     }
     tools.append(button("tool", T("Download"), async () => {
       try {
@@ -332,10 +344,16 @@ window.VaultViewer = (function () {
     state.ctx.saveProgress(state.ctx.path, m.currentTime, m.duration);
   }
 
-  function close() {
+  // how: "back" when the back button closed it, "stay" when the page moves on by
+  // itself (another file, another folder); else the extra history step goes.
+  function close(how) {
     const state = current;
     if (!state) return;
     current = null;
+    if (how !== "back" && history.state && history.state.vpViewer) {
+      if (how === "stay") history.replaceState(null, "");
+      else history.back();
+    }
     state.closed = true;
     save(state);
     if (state.media) {
@@ -718,6 +736,8 @@ window.VaultViewer = (function () {
     label.append(input, h("span", "", text));
     return { label, input };
   }
+
+  window.addEventListener("popstate", () => close("back"));
 
   return { open, close, clock, parseClock, srtToVtt, judge, containerFails, unfinished };
 })();
