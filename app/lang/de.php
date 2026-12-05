@@ -371,4 +371,9 @@ return [
     'Empty the trash?' => 'Papierkorb leeren?',
     'All {0} entries in the trash of {1} are deleted for good. This cannot be undone.' => 'Alle {0} Einträge im Papierkorb von {1} werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.',
     '{0} entries deleted for good.' => '{0} Einträge endgültig gelöscht.',
+    'In the app iOS cannot ask where to save a file. Safari can: it asks and puts the file into Files > Downloads.' => 'In der App kann iOS nicht fragen, wohin eine Datei soll. Safari kann das: Es fragt und legt die Datei unter Dateien > Downloads ab.',
+    'The link opens only this file and is valid for 30 minutes. Do not pass it on.' => 'Der Link öffnet nur diese Datei und gilt 30 Minuten. Nicht weitergeben.',
+    'Download in Safari' => 'In Safari laden',
+    'Copy link' => 'Link kopieren',
+    'Link copied. Paste it into Safari; it is valid for 30 minutes.' => 'Link kopiert. In Safari einfügen, er gilt 30 Minuten.',
 ];

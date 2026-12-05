@@ -86,7 +86,9 @@ switch ($action) {
     case 'token':
         $scope = ($_GET['scope'] ?? 'r') === 'a' ? 'a' : 'r';
         $file = isset($_GET['file']) ? appInPath(['file' => (string)$_GET['file']], 'file') : '';
-        appJson(appTokenFor($me, (int)($_GET['server'] ?? 0), $scope, $file));
+        $for = (string)($_GET['for'] ?? '');
+        if (!in_array($for, ['', 'download', 'link'], true)) throw new UserError(appT('The request was not complete.'));
+        appJson(appTokenFor($me, (int)($_GET['server'] ?? 0), $scope, $file, $for));
 
     case 'progress_save':
         $server = (int)($in['server'] ?? 0);

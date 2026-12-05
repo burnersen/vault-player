@@ -88,6 +88,7 @@ Before a film starts, the player checks the file and says which part your browse
 - The server answers only pages it is paired with, counts forged passes for fail2ban like wrong passwords, never shows anything outside its vaults (not even through links) and removes the passes from its log.
 - Passwords are stored only as `password_hash`, sessions only as a checksum of their token. A brake slows down anyone who guesses passwords. It stores no addresses, only keyed checksums, gone after a day.
 - Every change needs the token of the session. The pages run only their own scripts (strict Content-Security-Policy that names your servers and nothing else).
+- Films and downloads go straight from your server with a signed address (HMAC-SHA256 with the key of the pairing; it cannot be forged or guessed). A download's address opens only that one file; in the iPhone app the link to take over to Safari is valid for 30 minutes.
 - Everything secret lives in `data/`, locked against access from outside, with random file names in case a server ignores `.htaccess` (nginx).
 
 ## 🍪 Browser extension: cookies.txt

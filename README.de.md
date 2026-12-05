@@ -88,6 +88,7 @@ Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein 
 - Der Server antwortet nur gekoppelten Seiten, zählt gefälschte Pässe für fail2ban wie falsche Passwörter, zeigt nie etwas außerhalb seiner Tresore (auch nicht über Links) und entfernt die Pässe aus seinem Protokoll.
 - Passwörter liegen nur als `password_hash`, Sitzungen nur als Prüfsumme ihres Tokens. Eine Bremse verlangsamt jeden, der Passwörter rät.
 - Jede Änderung braucht das Token der Sitzung. Die Seiten führen nur ihre eigenen Skripte aus (strenge Content-Security-Policy, die deine Server nennt und sonst nichts).
+- Filme und Downloads kommen direkt von deinem Server über eine unterschriebene Adresse (HMAC-SHA256 mit dem Schlüssel der Kopplung, nicht zu fälschen und nicht zu erraten). Die Adresse eines Downloads öffnet nur diese eine Datei; in der iPhone App gilt der Link, den du an Safari gibst, 30 Minuten.
 - Alles Geheime liegt in `data/`, von außen gesperrt.
 
 ## 🍪 Browser-Erweiterung: cookies.txt
