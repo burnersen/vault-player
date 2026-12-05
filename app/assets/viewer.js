@@ -255,8 +255,7 @@ window.VaultViewer = (function () {
         ctx.toast(e.message, true);
       }
     }));
-    // Delete stands first, far from ✕ and apart from the others: a tap meant for ✕ cannot meet it.
-    if (deleter) tools.prepend(deleter);
+    if (deleter) tools.append(deleter);
 
     state.onKey = (ev) => {
       if (ev.key === "Escape" && !document.querySelector(".overlay")) close();
