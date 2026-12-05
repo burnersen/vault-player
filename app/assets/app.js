@@ -1053,12 +1053,37 @@
   async function trashDialog(serverId, vault) {
     await dialog(T("Trash of {0}", vault.slice(1)), (box, done) => {
       const list = h("ul", "picker");
+      let all = [];
+      // Empty the trash: every entry deleted for good, after one question.
+      const empty = button("ghost danger-text", T("Empty the trash"), async () => {
+        if (!all.length) return;
+        const ok = await confirmDialog(T("Empty the trash?"),
+          T("All {0} entries in the trash of {1} are deleted for good. This cannot be undone.", all.length, vault.slice(1)), T("Empty the trash"), true);
+        if (!ok) return;
+        empty.disabled = true;
+        let gone = 0;
+        for (const t of all) {
+          try {
+            await srv(serverId, "a", "POST", "/v1/op", { op: "delete", path: t.path });
+            gone++;
+          } catch (err) {
+            toast(err.message, true);
+            break;
+          }
+        }
+        if (gone) toast(T("{0} entries deleted for good.", gone));
+        load();
+      });
+      empty.hidden = true;
       box.append(h("p", "muted", T("Deleted files stay here for 30 days, then they are gone for good.")), list,
-        h("div", "dialog-buttons", null, button("primary", T("Close"), () => done(null))));
+        h("div", "dialog-buttons", null, empty, button("primary", T("Close"), () => done(null))));
       const load = async () => {
         list.replaceChildren(h("li", "muted", T("Loading …")));
         try {
           const data = await srv(serverId, "a", "GET", "/v1/trash?vault=" + encodeURIComponent(vault.slice(1)));
+          all = data.entries;
+          empty.hidden = !all.length;
+          empty.disabled = false;
           list.replaceChildren();
           if (!data.entries.length) list.append(h("li", "muted", T("The trash is empty.")));
           data.entries.forEach((t) => {
