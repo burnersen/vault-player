@@ -435,3 +435,5 @@ audio.viewer-media { position: static; height: auto; width: min(700px, 92%); bac
 .up-row:hover, .up-row:focus-visible { border-style: solid; border-color: var(--navy); background: var(--navy-soft); }
 .up-arrow { display: inline-grid; place-items: center; width: 30px; font-size: 18px; }
 .entry-main:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; border-radius: var(--radius-s); }
+/* The hits of a search are a list: the order can change, the view not. */
+.searching .view-switch { display: none; }

@@ -307,6 +307,12 @@
     el("entries").replaceChildren();
     el("entries").className = "entries";
     el("toolbar").hidden = true;
+    el("toolbar").classList.remove("searching");
+    lastFound = null;
+    searchRun++;
+    // Back to the page of a search: the search comes back with it.
+    const again = returnSearch && returnSearch.hash === location.hash ? returnSearch.q : "";
+    if (again) returnSearch = null;
     renderScope();
     renderCrumbs();
     renderUp();
@@ -324,6 +330,10 @@
       message(entries.length ? "" : T("This folder is empty."));
       renderToolbar();
       renderEntries();
+      if (again) {
+        el("filter").value = again;
+        onSearch();
+      }
       focusCameFrom();
     } catch (e) {
       entries = [];
@@ -610,8 +620,14 @@
       startJob: (kind, path, params) => startJob(serverId, kind, path, params),
       onClose: () => {
         renderContinue();
-        if (here.server === serverId) renderEntries();
+        if (here.server === serverId) redrawList();
       },
+      // From a search or from "continue watching": the folder of the file, on request.
+      openFolder: siblings === null || here.server !== serverId || parent(entry.path) !== here.path ? () => {
+        leaveSearch();
+        cameFrom = entry.path;
+        go(serverId, parent(entry.path));
+      } : null,
     });
   }
 
@@ -1175,22 +1191,42 @@
     const q = el("filter").value.trim();
     if (!searchingVault() || !q) {
       searchRun++;
+      lastFound = null;
       message(entries.length ? "" : T("This folder is empty."));
-      el("toolbar").hidden = !el("toolbar").childElementCount;
+      el("toolbar").classList.remove("searching");
+      renderToolbar();
       renderEntries();
       return;
     }
     searchTimer = setTimeout(() => searchVault(q), 200);
   }
 
+  // Leaving the hits for a folder: going back there brings the search back.
+  let returnSearch = null;
+  function leaveSearch() {
+    const q = el("filter").value.trim();
+    returnSearch = searchingVault() && q ? { hash: location.hash, q } : null;
+  }
+
+  // The last hits, drawn again after the player closes or the order changes.
+  let lastFound = null;
+  const redrawFound = () => {
+    if (lastFound) renderFound(lastFound.server, lastFound.hits);
+  };
+  // The list under the bar: the hits of a search through the vault, or the folder.
+  function redrawList() {
+    if (searchingVault() && el("filter").value.trim() && lastFound) redrawFound();
+    else renderEntries();
+  }
+
   function searchVault(q) {
     const run = ++searchRun;
     const server = here.server;
     const root = vaultRoot();
-    el("toolbar").hidden = true;
     search.walk(server, root, (found) => {
       if (run !== searchRun) return;
-      const hits = search.find(found.list, q, 300);
+      lastFound = { server, hits: search.find(found.list, q, 300) };
+      const hits = lastFound.hits;
       renderFound(server, hits);
       let text = found.done ? T("{0} found in {1} folders.", hits.length >= 300 ? "300+" : hits.length, found.folders)
         : T("Searching … {0} folders so far", found.folders);
@@ -1200,12 +1236,17 @@
     });
   }
 
-  // The hits of a search through the vault: name, folder and size, best first.
+  // The hits of a search through the vault: name, folder and size, in the
+  // order of the folder view (folders on top), which the bar can change.
   function renderFound(server, hits) {
+    const bar = el("toolbar");
+    bar.replaceChildren(browse.controls(redrawFound));
+    bar.classList.add("searching");
+    bar.hidden = false;
     const list = el("entries");
     list.replaceChildren();
     list.className = "entries view-list found";
-    hits.forEach((e) => {
+    browse.sorted(hits).forEach((e) => {
       const li = h("li", "entry");
       const open = button("entry-main", "", () => openFound(server, e));
       open.dataset.key = e.path;
@@ -1220,6 +1261,7 @@
           go(server, parent(e.path));
         });
         folder.append(icon("folder"));
+        folder.addEventListener("click", leaveSearch, true);
         folder.title = T("Open the folder");
         folder.setAttribute("aria-label", T("Open the folder of {0}", e.name));
         li.append(folder);
@@ -1230,6 +1272,7 @@
 
   async function openFound(server, e) {
     if (e.dir) {
+      leaveSearch();
       go(server, e.path);
       return;
     }
