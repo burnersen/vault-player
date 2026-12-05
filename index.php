@@ -6,10 +6,10 @@
  *
  * The only entry point: settings at the top, then the order of the steps.
  * The code itself is in app/ (locked by app/.htaccess):
- *   app/lib/     functions (errors, log, language, database, security, accounts, servers)
+ *   app/lib/     functions (errors, log, language, database, security, accounts, servers, app)
  *   app/routes/  every JSON action
  *   app/views/   sign in page and main page
- *   app/assets/  CSS and JavaScript, served through this file
+ *   app/assets/  CSS, JavaScript and the app icons, served through this file
  *   app/lang/    texts of the other UI language
  *
  * Plain PHP 7.4 or newer with SQLite. No dependencies, no build step,
@@ -40,6 +40,7 @@ require APP_DIR . '/lib/security.php';
 require APP_DIR . '/lib/throttle.php';
 require APP_DIR . '/lib/auth.php';
 require APP_DIR . '/lib/servers.php';
+require APP_DIR . '/lib/pwa.php';
 
 appCatchErrors();
 
@@ -48,6 +49,16 @@ $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action']
 /* ---------- files without sign in: CSS and JavaScript ---------- */
 if ($action === 'asset') {
     appServeAsset(isset($_GET['f']) && is_string($_GET['f']) ? $_GET['f'] : '');
+    exit;
+}
+
+/* ---------- the web player as an app (PWA): manifest and service worker ---------- */
+if ($action === 'manifest') {
+    appServeManifest();
+    exit;
+}
+if ($action === 'sw') {
+    appServeWorker();
     exit;
 }
 

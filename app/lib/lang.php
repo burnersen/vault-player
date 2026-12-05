@@ -58,6 +58,19 @@ function appTexts(): array
 }
 
 /** Text in the language of the request. Placeholders like sprintf (%s, %d), the values follow the text */
+/** A text in a given language, not the page's (the page "no connection" of pwa.php comes in all of them). */
+function appTFor(string $s, string $lang): string
+{
+    static $tables = [];
+    if ($lang === 'en' || !in_array($lang, appLangs(), true)) return $s;
+    if (!isset($tables[$lang])) {
+        $file = APP_DIR . '/lang/' . $lang . '.php';
+        $t = is_file($file) ? require $file : [];
+        $tables[$lang] = is_array($t) ? $t : [];
+    }
+    return isset($tables[$lang][$s]) && $tables[$lang][$s] !== '' ? $tables[$lang][$s] : $s;
+}
+
 function appT(string $s, ...$args): string
 {
     $t = appTexts();
