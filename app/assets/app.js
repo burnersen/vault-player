@@ -716,8 +716,7 @@
     const m = h("div", "menu");
     m.setAttribute("role", "menu");
     items.forEach(([text, fn, danger]) => {
-      // What deletes or signs out stands apart, with a line over it, so a finger does not slip onto it.
-      const b = button(danger === "apart" ? "menu-apart" : danger ? "danger-text menu-apart" : "", text, () => {
+      const b = button(danger ? "danger-text" : "", text, () => {
         closeMenu();
         fn();
       });
@@ -1034,10 +1033,8 @@
     const move = button("ghost", T("Move"), () => moveEntries(list[0].sid, list.map((x) => x.e)));
     const trash = button("primary danger-bg", T("Move to the trash"), () => trashSelected());
     move.disabled = trash.disabled = !n || new Set(list.map((x) => x.sid)).size > 1;
-    // The trash button last, apart from the others; the list leaves room for the whole bar under it.
-    bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move,
-      button("ghost", T("Cancel"), () => startSelecting(false)), trash);
-    document.documentElement.style.setProperty("--select-h", bar.offsetHeight + "px");
+    bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move, trash,
+      button("ghost", T("Cancel"), () => startSelecting(false)));
   }
 
   function trashSelected() {
@@ -1268,7 +1265,7 @@
     items.push([T("Change my password"), passwordDialog]);
     if (!isStandalone() && (installPrompt || isApple)) items.push([T("Install as app"), installApp]);
     items.push([T("Theme: like the system"), () => setTheme("")]);
-    items.push([T("Sign out"), signOut, "apart"]);
+    items.push([T("Sign out"), signOut]);
     menu(ev.currentTarget, items);
   });
 
