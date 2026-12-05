@@ -43,13 +43,20 @@
 
   let toastTimer = 0;
   /** Short note at the bottom. An error stays longer and shows its hint on a second line. */
-  function toast(text, bad) {
+  // action: [text, function] for a button in the note ("Undo"); the note then stays 10 seconds.
+  function toast(text, bad, action) {
     const n = el("toast");
-    n.textContent = text;
+    n.replaceChildren(document.createTextNode(text));
+    if (action) {
+      n.append(" ", button("toast-action", action[0], () => {
+        n.hidden = true;
+        action[1]();
+      }));
+    }
     n.classList.toggle("bad", !!bad);
     n.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { n.hidden = true; }, bad ? 8000 : 3500);
+    toastTimer = setTimeout(() => { n.hidden = true; }, action ? 10000 : bad ? 8000 : 3500);
   }
 
   /** One JSON action of this web space. Throws an Error whose message is the text for the user (message, then hint). */
@@ -213,7 +220,8 @@
 
   /** A request to the player service of a server. Gives the JSON answer. */
   async function srv(serverId, scope, method, route, body) {
-    if (method !== "GET") search.forget(serverId); // the folders change: search them afresh
+    // The folders change: search them afresh (the file manager's ops update what was found themselves).
+    if (method !== "GET" && route !== "/v1/op") search.forget(serverId);
     for (let attempt = 0; attempt < 2; attempt++) {
       const t = await token(serverId, scope, attempt > 0);
       const opt = { method, headers: { Authorization: "Bearer " + t.token }, credentials: "omit", mode: "cors" };
@@ -310,6 +318,8 @@
     el("toolbar").classList.remove("searching");
     lastFound = null;
     searchRun++;
+    if (selecting && location.hash !== selectingAt) startSelecting(false);
+    selectingAt = location.hash;
     // Back to the page of a search: the search comes back with it.
     const again = returnSearch && returnSearch.hash === location.hash ? returnSearch.q : "";
     if (again) returnSearch = null;
@@ -385,9 +395,48 @@
 
   // The keys of a file manager on the desktop: arrows through the list,
   // Enter opens (a button does that by itself), Backspace or Alt+Up goes up.
+  // Delete twice within 3 seconds: into the trash (the chosen ones, or the row with the focus).
+  let armed = null;
+  function deleteKey() {
+    let list;
+    let sid;
+    if (selecting && selected.size) {
+      list = [...selected.values()];
+      sid = list[0].sid;
+      list = list.map((x) => x.e);
+    } else {
+      const info = rowInfo.get(document.activeElement);
+      if (!info || !canEdit(info.sid, info.e)) return false;
+      sid = info.sid;
+      list = [info.e];
+    }
+    const key = sid + "|" + list.map((e) => e.path).join("|");
+    if (armed && armed.key === key && Date.now() < armed.until) {
+      armed = null;
+      // The focus goes on to the next row.
+      const rows = [...el("entries").querySelectorAll(".entry-main")];
+      const at = rows.indexOf(document.activeElement);
+      const next = rows.slice(at + 1).concat(rows.slice(0, Math.max(0, at)).reverse()).find((b) => !list.some((e) => e.path === b.dataset.key));
+      if (next) cameFrom = next.dataset.key;
+      trashEntries(sid, list);
+    } else {
+      armed = { key, until: Date.now() + 3000 };
+      toast(list.length === 1 ? T("Press Delete again to move \"{0}\" to the trash.", list[0].name) : T("Press Delete again to move {0} items to the trash.", list.length));
+    }
+    return true;
+  }
+
   document.addEventListener("keydown", (ev) => {
     if (ev.defaultPrevented || openMenu || document.querySelector(".overlay, .viewer")) return;
     const typing = ev.target.closest && ev.target.closest("input, textarea, select, [contenteditable]");
+    if (ev.key === "Delete" && !typing && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      if (deleteKey()) ev.preventDefault();
+      return;
+    }
+    if (ev.key === "Escape" && selecting && !typing) {
+      startSelecting(false);
+      return;
+    }
     if ((ev.key === "Backspace" && !typing && !ev.altKey && !ev.ctrlKey && !ev.metaKey) ||
       (ev.key === "ArrowUp" && ev.altKey && !ev.ctrlKey && !ev.metaKey)) {
       if (upTarget()) {
@@ -529,6 +578,7 @@
       acts.append(upload, button("ghost", T("Upload"), () => upload.click()));
       acts.append(button("ghost", T("Load from the internet"), () => fetcher.fetchDialog(here.server, here.path)));
       acts.append(button("ghost", T("Trash"), () => trashDialog(here.server, "/" + here.path.split("/")[1])));
+      if (entries.length) acts.append(selectButton(here.server));
       bar.append(acts);
     }
     if (entries.length) bar.append(browse.controls(redrawFolder));
@@ -544,8 +594,9 @@
     if (shown.length && browse.view() === "compact") list.append(browse.head(redrawFolder));
     shown.forEach((e) => {
       const li = h("li", "entry");
-      const open = button("entry-main", "", () => openEntry(e));
+      const open = button("entry-main", "", () => (selecting ? pick(li) : openEntry(e)));
       open.dataset.key = e.path;
+      selectable(li, open, here.server, e);
       open.append(...browse.face(e, kindOf(e)));
       open.title = e.name;
       li.append(open);
@@ -562,6 +613,7 @@
       li.append(more);
       list.append(li);
     });
+    renderSelectBar();
   }
 
   async function openEntry(e) {
@@ -622,6 +674,19 @@
         renderContinue();
         if (here.server === serverId) redrawList();
       },
+      // Back and forth through the files of the same kind in the folder, in its order.
+      neighbour: (step) => {
+        const list = browse.sorted(siblings).filter((x) => !x.dir && kindOf(x) === kindOf(entry));
+        const i = list.findIndex((x) => x.path === entry.path);
+        return i < 0 ? null : list[i + step] || null;
+      },
+      openOther: (other) => openViewer(serverId, other, siblings),
+      trash: canEdit(serverId, entry) ? async () => {
+        const ok = await trashEntries(serverId, [entry]);
+        const i = siblings.findIndex((x) => x.path === entry.path);
+        if (ok && i >= 0) siblings.splice(i, 1);
+        return ok;
+      } : null,
       // From a search or from "continue watching": the folder of the file, on request.
       openFolder: siblings === null || here.server !== serverId || parent(entry.path) !== here.path ? () => {
         leaveSearch();
@@ -746,44 +811,62 @@
 
   /* --- the file manager (administrators) -------------------------------------- */
 
-  function entryMenu(e, at) {
+  // Inside a vault (not a vault itself), on a server that allows changes.
+  const canEdit = (serverId, e) => canChange(serverId) && e.path.split("/").filter(Boolean).length >= 2;
+  // In the folder shown, or elsewhere (a hit of a search).
+  const inHere = (serverId, e) => serverId === here.server && parent(e.path) === here.path && !(searchingVault() && el("filter").value.trim());
+
+  /** The menu of an entry, in a folder or in the hits of a search (serverId). */
+  function entryMenu(e, at, serverId) {
+    const sid = serverId === undefined ? here.server : serverId;
     const kind = kindOf(e);
     const items = [];
-    if (e.dir) items.push([T("Open"), () => openEntry(e)]);
-    else if (kind !== "file") items.push([kind === "image" ? T("Show") : T("Play"), () => openEntry(e)]);
+    const openIt = () => (inHere(sid, e) ? openEntry(e) : openFound(sid, e));
+    if (e.dir) items.push([T("Open"), openIt]);
+    else if (kind !== "file") items.push([kind === "image" ? T("Show") : T("Play"), openIt]);
     if (!e.dir) {
       items.push([T("Download"), async () => {
         try {
-          location.href = await fileUrl(here.server, e.path, true);
+          location.href = await fileUrl(sid, e.path, true);
         } catch (err) {
           toast(err.message, true);
         }
       }]);
     }
-    if (canChange(here.server) && here.path !== "/") {
-      items.push([T("Rename"), () => renameEntry(e)]);
-      items.push([T("Move"), () => moveEntry(e)]);
-      const info = serverInfo.get(here.server) || {};
+    if (!inHere(sid, e)) {
+      items.push([T("Open the folder"), () => {
+        leaveSearch();
+        cameFrom = e.path;
+        go(sid, parent(e.path));
+      }]);
+    }
+    if (canEdit(sid, e)) {
+      items.push([T("Rename"), () => renameEntry(e, sid)]);
+      items.push([T("Move"), () => moveEntries(sid, [e])]);
+      const info = serverInfo.get(sid) || {};
       if (kind === "video" && info.ffmpeg) {
-        if (!/\.mp4$/i.test(e.name)) items.push([T("Convert to MP4"), () => startJob(here.server, "remux", e.path, {}).then(() => toast(T("The server converts the file now. You find it next to the original as {0}.", e.name.replace(/\.[^.]+$/, "") + ".mp4"))).catch((err) => toast(err.message, true))]);
-        items.push([T("Cut"), () => openViewer(here.server, e, entries)]);
+        if (!/\.mp4$/i.test(e.name)) items.push([T("Convert to MP4"), () => startJob(sid, "remux", e.path, {}).then(() => toast(T("The server converts the file now. You find it next to the original as {0}.", e.name.replace(/\.[^.]+$/, "") + ".mp4"))).catch((err) => toast(err.message, true))]);
+        items.push([T("Cut"), () => openViewer(sid, e, inHere(sid, e) ? entries : null)]);
       }
-      items.push([T("Move to the trash"), () => trashEntry(e), true]);
+      items.push([T("Move to the trash"), () => trashEntries(sid, [e]), true]);
     }
     menu(at, items);
   }
 
-  /** Runs a change on the current server, then shows the folder again. */
-  async function change(body, done) {
+  /** What is shown again after a change: the hits of the search, or the folder. */
+  async function refreshView() {
+    const q = el("filter").value.trim();
+    if (searchingVault() && q) searchVault(q);
+    else await show();
+  }
+
+  /** Runs one change on a server (the current one if not given), then shows the list again. */
+  async function change(body, done, serverId) {
+    const sid = serverId === undefined ? here.server : serverId;
     try {
-      const serverId = here.server;
-      const answer = await srv(serverId, "a", "POST", "/v1/op", body);
-      if ((body.op === "rename" || body.op === "move") && answer.path) {
-        // What accounts were given, and where they stopped watching, goes along to the new place.
-        await api("access_moved", { server: serverId, from: body.path, to: answer.path }).catch((e) => toast(e.message, true));
-      }
+      const answer = await runOp(sid, body);
       if (done) toast(done);
-      await show();
+      await refreshView();
       return answer;
     } catch (err) {
       toast(err.message, true);
@@ -791,29 +874,68 @@
     }
   }
 
+  async function runOp(sid, body) {
+    const answer = await srv(sid, "a", "POST", "/v1/op", body);
+    if ((body.op === "rename" || body.op === "move") && answer.path) {
+      // What accounts were given, and where they stopped watching, goes along to the new place.
+      await api("access_moved", { server: sid, from: body.path, to: answer.path }).catch((e) => toast(e.message, true));
+    }
+    search.changed(sid, body.op, body.path, answer.path);
+    return answer;
+  }
+
+  /**
+   * Moves entries into the trash, one after the other, and offers to undo
+   * it for 10 seconds. true when at least one went.
+   */
+  async function trashEntries(sid, list) {
+    const slots = [];
+    for (const e of list) {
+      try {
+        slots.push((await runOp(sid, { op: "trash", path: e.path })).path);
+      } catch (err) {
+        toast(err.message, true);
+        break;
+      }
+    }
+    if (!slots.length) return false;
+    await refreshView();
+    const text = slots.length === 1 ? T("\"{0}\" is in the trash.", list[0].name) : T("{0} items are in the trash.", slots.length);
+    toast(text, false, [T("Undo"), async () => {
+      try {
+        for (const slot of slots) await srv(sid, "a", "POST", "/v1/op", { op: "restore", path: slot });
+        toast(T("Restored."));
+      } catch (err) {
+        toast(err.message, true);
+      }
+      search.forget(sid);
+      refreshView();
+    }]);
+    return true;
+  }
+
   async function newFolder() {
     const name = await askText(T("New folder"), T("Name"), "", T("Create"));
     if (name) change({ op: "mkdir", path: here.path, name });
   }
 
-  async function renameEntry(e) {
+  async function renameEntry(e, sid) {
     const name = await askText(T("Rename"), T("New name"), e.name, T("Rename"));
-    if (name && name !== e.name) change({ op: "rename", path: e.path, name });
+    if (name && name !== e.name) change({ op: "rename", path: e.path, name }, null, sid);
   }
 
-  async function trashEntry(e) {
-    const ok = await confirmDialog(T("Move to the trash?"),
-      T("\"{0}\" goes into the trash of its vault. It can be restored there for 30 days, then it is deleted for good.", e.name),
-      T("Move to the trash"), true);
-    if (ok) change({ op: "trash", path: e.path }, T("Moved to the trash."));
-  }
-
-  /** Picks a folder inside the same vault, starting where we are. */
-  async function moveEntry(e) {
-    const vault = "/" + e.path.split("/")[1];
-    const serverId = here.server;
-    const target = await dialog(T("Move \"{0}\"", e.name), (box, done) => {
-      let at = parent(e.path);
+  /** Picks a folder inside the vault of the entries (all in one vault), starting where the first is, and moves them there. */
+  async function moveEntries(serverId, items) {
+    const vaultOf = (x) => "/" + x.path.split("/")[1];
+    const vault = vaultOf(items[0]);
+    if (items.some((x) => vaultOf(x) !== vault)) {
+      toast(T("Only entries of one vault can be moved together."), true);
+      return;
+    }
+    const moving = new Set(items.map((x) => x.path));
+    const title = items.length === 1 ? T("Move \"{0}\"", items[0].name) : T("Move {0} items", items.length);
+    const target = await dialog(title, (box, done) => {
+      let at = parent(items[0].path);
       const where = h("p", "muted");
       const list = h("ul", "picker");
       const load = async () => {
@@ -823,7 +945,7 @@
           const data = await srv(serverId, "r", "GET", "/v1/list?path=" + encodeURIComponent(at));
           list.replaceChildren();
           if (at !== vault) list.append(h("li", "", null, button("link", "↑ " + T("One folder up"), () => { at = parent(at); load(); })));
-          data.entries.filter((x) => x.dir && join(at, x.name) !== e.path).forEach((x) => {
+          data.entries.filter((x) => x.dir && !moving.has(join(at, x.name))).forEach((x) => {
             list.append(h("li", "", null, button("link", x.name, () => { at = join(at, x.name); load(); })));
           });
         } catch (err) {
@@ -834,7 +956,98 @@
         button("primary", T("Move here"), () => done(at))));
       load();
     });
-    if (target && target !== parent(e.path)) change({ op: "move", path: e.path, to: target }, T("Moved."));
+    if (!target) return;
+    let moved = 0;
+    for (const x of items) {
+      // A folder cannot go into itself, and what is already there stays.
+      if (target === parent(x.path) || target === x.path || target.startsWith(x.path + "/")) continue;
+      try {
+        await runOp(serverId, { op: "move", path: x.path, to: target });
+        moved++;
+      } catch (err) {
+        toast(err.message, true);
+        break;
+      }
+    }
+    if (moved) toast(moved === 1 ? T("Moved.") : T("{0} items moved.", moved));
+    await refreshView();
+  }
+
+  /* --- choosing several entries ----------------------------------------------- */
+
+  let selecting = false;
+  let selectingAt = "";
+  const selected = new Map(); // path -> {sid, e}
+  const rowInfo = new WeakMap(); // the button of a row -> {sid, e}
+
+  /** A row of a folder or of the hits: known to the keys, with a box when choosing. */
+  function selectable(li, open, sid, e) {
+    rowInfo.set(open, { sid, e });
+    if (!selecting || !canEdit(sid, e)) return;
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "pick";
+    box.checked = selected.has(e.path);
+    box.setAttribute("aria-label", T("Choose {0}", e.name));
+    box.addEventListener("change", () => {
+      if (box.checked) selected.set(e.path, { sid, e });
+      else selected.delete(e.path);
+      li.classList.toggle("picked", box.checked);
+      renderSelectBar();
+    });
+    li.classList.add("selecting");
+    li.classList.toggle("picked", box.checked);
+    li.prepend(box);
+  }
+
+  function pick(li) {
+    const box = li.querySelector(".pick");
+    if (!box) return;
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change"));
+  }
+
+  function startSelecting(on) {
+    selecting = on;
+    selected.clear();
+    redrawList();
+    renderSelectBar();
+  }
+
+  /** The bar at the bottom while choosing: how many, all, move, trash, stop. */
+  function renderSelectBar() {
+    const bar = el("select-bar");
+    bar.hidden = !selecting;
+    if (!selecting) return;
+    const n = selected.size;
+    const list = [...selected.values()];
+    const all = button("ghost", T("All"), () => {
+      el("entries").querySelectorAll(".pick").forEach((b) => {
+        if (!b.checked) {
+          b.checked = true;
+          b.dispatchEvent(new Event("change"));
+        }
+      });
+    });
+    const move = button("ghost", T("Move"), () => moveEntries(list[0].sid, list.map((x) => x.e)));
+    const trash = button("primary danger-bg", T("Move to the trash"), () => trashSelected());
+    move.disabled = trash.disabled = !n || new Set(list.map((x) => x.sid)).size > 1;
+    bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move, trash,
+      button("ghost", T("Cancel"), () => startSelecting(false)));
+  }
+
+  function trashSelected() {
+    const list = [...selected.values()];
+    if (!list.length) return;
+    trashEntries(list[0].sid, list.map((x) => x.e));
+  }
+
+  // A button "Choose" over a folder or the hits, for accounts that may change files.
+  function selectButton(sid) {
+    const b = button("ghost", selecting ? T("Stop choosing") : T("Choose several"), () => startSelecting(!selecting));
+    b.setAttribute("aria-pressed", String(selecting));
+    b.disabled = !canChange(sid);
+    return b;
   }
 
   async function trashDialog(serverId, vault) {
@@ -1241,6 +1454,7 @@
   function renderFound(server, hits) {
     const bar = el("toolbar");
     bar.replaceChildren(browse.controls(redrawFound));
+    if (canChange(server)) bar.prepend(h("div", "tool-actions", null, selectButton(server)));
     bar.classList.add("searching");
     bar.hidden = false;
     const list = el("entries");
@@ -1248,26 +1462,21 @@
     list.className = "entries view-list found";
     browse.sorted(hits).forEach((e) => {
       const li = h("li", "entry");
-      const open = button("entry-main", "", () => openFound(server, e));
+      const open = button("entry-main", "", () => (selecting ? pick(li) : openFound(server, e)));
       open.dataset.key = e.path;
+      selectable(li, open, server, e);
       open.title = e.path;
       const where = parent(e.path).slice(1) || "/";
       open.append(h("span", "icon icon-" + kindOf(e), ""), h("span", "entry-name", e.name),
         h("span", "entry-meta", [where, e.dir ? "" : size(e.size)].filter(Boolean).join(" · ")));
       li.append(open);
-      if (!e.dir) {
-        const folder = button("entry-more", "", () => {
-          cameFrom = e.path;
-          go(server, parent(e.path));
-        });
-        folder.append(icon("folder"));
-        folder.addEventListener("click", leaveSearch, true);
-        folder.title = T("Open the folder");
-        folder.setAttribute("aria-label", T("Open the folder of {0}", e.name));
-        li.append(folder);
-      }
+      const more = button("entry-more", "⋯", (ev) => entryMenu(e, ev.currentTarget, server));
+      more.setAttribute("aria-label", T("More for {0}", e.name));
+      li.append(more);
       list.append(li);
     });
+    renderSelectBar();
+    focusCameFrom();
   }
 
   async function openFound(server, e) {

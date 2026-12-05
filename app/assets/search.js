@@ -116,6 +116,31 @@ window.VaultSearch = function (ctx) {
     for (const key of [...cache.keys()]) if (server === undefined || key.startsWith(server + "|")) cache.delete(key);
   }
 
+  /**
+   * changed: the file manager changed path on server (op "trash", "delete",
+   * "rename", "move" with the new place to). What was found follows, so the
+   * next search needs no new walk; any other change forgets it.
+   */
+  function changed(server, op, path, to) {
+    const under = (p) => p === path || p.startsWith(path + "/");
+    for (const [key, job] of cache) {
+      if (!key.startsWith(server + "|")) continue;
+      if (job.running) {
+        cache.delete(key);
+      } else if (op === "trash" || op === "delete") {
+        job.list = job.list.filter((e) => !under(e.path));
+      } else if ((op === "rename" || op === "move") && to) {
+        job.list.forEach((e) => {
+          if (!under(e.path)) return;
+          e.path = to + e.path.slice(path.length);
+          if (e.path === to) e.name = to.slice(to.lastIndexOf("/") + 1);
+        });
+      } else {
+        cache.delete(key);
+      }
+    }
+  }
+
   /** find: the best matches of a list, at most max. */
   function find(list, query, max) {
     const out = [];
@@ -127,5 +152,5 @@ window.VaultSearch = function (ctx) {
     return out.slice(0, max).map((x) => x[1]);
   }
 
-  return { score, fold, walk, forget, find };
+  return { score, fold, walk, forget, changed, find };
 };
