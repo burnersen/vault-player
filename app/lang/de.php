@@ -362,4 +362,8 @@ return [
     'Subtitles (C)' => 'Untertitel (C)',
     'Subtitles: {0}' => 'Untertitel: {0}',
     'Subtitles off' => 'Untertitel aus',
+    'Empty the trash' => 'Papierkorb leeren',
+    'Empty the trash?' => 'Papierkorb leeren?',
+    'All {0} entries in the trash of {1} are deleted for good. This cannot be undone.' => 'Alle {0} Einträge im Papierkorb von {1} werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.',
+    '{0} entries deleted for good.' => '{0} Einträge endgültig gelöscht.',
 ];
