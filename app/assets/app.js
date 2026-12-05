@@ -263,6 +263,24 @@
     return t.url + "/v1/file" + encodePath(path) + "?t=" + encodeURIComponent(t.token) + (download ? "&dl=1" : "");
   }
 
+  /**
+   * downloadFile saves a file of a server. The app from the home screen of an
+   * iPhone or iPad ignores a jump to another server that comes after a wait
+   * (here: for the token), so there a window opens at once, in the tap, and
+   * gets the address when it is there; iOS then asks whether to download.
+   */
+  async function downloadFile(serverId, path) {
+    const win = isApple && isStandalone() ? window.open("about:blank", "_blank") : null;
+    try {
+      const url = await fileUrl(serverId, path, true);
+      if (win) win.location.href = url;
+      else location.href = url;
+    } catch (err) {
+      if (win) win.close();
+      toast(err.message, true);
+    }
+  }
+
   async function ping(serverId) {
     if (serverInfo.has(serverId)) return serverInfo.get(serverId);
     const info = await srv(serverId, "r", "GET", "/v1/ping");
@@ -624,11 +642,7 @@
     }
     const kind = kindOf(e);
     if (kind === "file") {
-      try {
-        location.href = await fileUrl(here.server, e.path, true);
-      } catch (err) {
-        toast(err.message, true);
-      }
+      downloadFile(here.server, e.path);
       return;
     }
     openViewer(here.server, e, entries);
@@ -658,6 +672,7 @@
       server: { id: serverId, name: s.name, admin: canChange(serverId), ffmpeg: !!info.ffmpeg },
       path: entry.path, name: entry.name, kind: kindOf(entry), siblings,
       fileUrl: (path, download, fresh) => fileUrl(serverId, path, download, fresh),
+      download: (path) => downloadFile(serverId, path),
       fetchText: async (path) => {
         const res = await fetch(await fileUrl(serverId, path, false), { credentials: "omit", mode: "cors" });
         if (!res.ok) throw new Error(String(res.status));
@@ -826,13 +841,7 @@
     if (e.dir) items.push([T("Open"), openIt]);
     else if (kind !== "file") items.push([kind === "image" ? T("Show") : T("Play"), openIt]);
     if (!e.dir) {
-      items.push([T("Download"), async () => {
-        try {
-          location.href = await fileUrl(sid, e.path, true);
-        } catch (err) {
-          toast(err.message, true);
-        }
-      }]);
+      items.push([T("Download"), () => downloadFile(sid, e.path)]);
     }
     if (!inHere(sid, e)) {
       items.push([T("Open the folder"), () => {
@@ -1531,11 +1540,7 @@
       return;
     }
     if (kindOf(e) === "file") {
-      try {
-        location.href = await fileUrl(server, e.path, true);
-      } catch (err) {
-        toast(err.message, true);
-      }
+      downloadFile(server, e.path);
       return;
     }
     openViewer(server, e, null);
