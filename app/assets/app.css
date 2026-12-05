@@ -471,3 +471,7 @@ body:has(.select-bar:not([hidden])) .content { padding-bottom: 110px; }
 .select-bar .danger-bg { background: var(--danger); color: #fff; }
 body:has(.select-bar:not([hidden])) .toast { bottom: 96px; }
 .viewer-tools .icon-tool .svg-icon { width: 18px; height: 18px; }
+
+/* No zoom by a double tap (Safari ignores user-scalable=no): taps stay taps, also quick ones on the player's buttons. */
+html, body, button, a, input, select, label, .viewer, .viewer-media, .entry { touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

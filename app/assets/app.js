@@ -1320,6 +1320,10 @@
 
   /* --- the app (PWA) ------------------------------------------------------------ */
 
+  // Safari on the iPhone ignores user-scalable=no: pinching is stopped here,
+  // double taps by touch-action in app.css.
+  ["gesturestart", "gesturechange"].forEach((name) => document.addEventListener(name, (ev) => ev.preventDefault(), { passive: false }));
+
   // Chrome and Edge offer the installation through an event; Safari on the
   // iPhone and iPad only by hand (Share, Add to Home Screen).
   let installPrompt = null;

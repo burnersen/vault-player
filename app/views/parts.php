@@ -21,7 +21,8 @@ function appHead(string $title): void
     echo '<!DOCTYPE html>', "\n", '<html lang="', h(appLang()), '"', $theme !== '' ? ' data-theme="' . h($theme) . '"' : '', '>', "\n";
     echo '<head>', "\n", '<meta charset="utf-8">', "\n";
     // viewport-fit=cover: the page reaches under the notch and the home bar of an iPhone; app.css keeps clear of them.
-    echo '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">', "\n";
+    // No zoom: the page fits every screen, and a quick second tap on a button of the player must not zoom in.
+    echo '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">', "\n";
     echo '<meta name="theme-color" content="#1c3f78">', "\n";
     echo '<meta name="apple-mobile-web-app-capable" content="yes">', "\n";
     echo '<meta name="mobile-web-app-capable" content="yes">', "\n";
