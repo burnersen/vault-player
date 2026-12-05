@@ -152,15 +152,18 @@
   /**
    * A token for a server. With file: one for that file only (a plain
    * account carries its whole list of folders in its token, too long for
-   * the address of a video); administrators use their token for everything.
+   * the address of a video); administrators use their token for everything,
+   * except for "purpose": "download" and "link" (30 minutes) hold the one
+   * file for everybody, as their address leaves the page.
    */
-  async function token(serverId, scope, fresh, file) {
-    const one = file && !(me && me.admin) ? file : "";
-    const key = serverId + "|" + scope + (one ? "|" + one : "");
+  async function token(serverId, scope, fresh, file, purpose) {
+    const one = file && (purpose || !(me && me.admin)) ? file : "";
+    const key = serverId + "|" + scope + (one ? "|" + one : "") + (purpose ? "|" + purpose : "");
     const t = tokens.get(key);
     if (!fresh && t && t.exp - Date.now() / 1000 > 120) return t;
     const params = { server: serverId, scope };
     if (one) params.file = one;
+    if (purpose) params.for = purpose;
     const n = await api("token", null, params);
     if (tokens.size > 200) tokens.clear(); // file tokens pile up while browsing
     tokens.set(key, n);
@@ -258,27 +261,63 @@
     throw new Error(T("Something went wrong on the server."));
   }
 
-  async function fileUrl(serverId, path, download, fresh) {
-    const t = await token(serverId, "r", fresh, path);
+  async function fileUrl(serverId, path, download, fresh, purpose) {
+    const t = await token(serverId, "r", fresh, path, download ? purpose || "download" : "");
     return t.url + "/v1/file" + encodePath(path) + "?t=" + encodeURIComponent(t.token) + (download ? "&dl=1" : "");
   }
 
   /**
    * downloadFile saves a file of a server. The app from the home screen of an
-   * iPhone or iPad ignores a jump to another server that comes after a wait
-   * (here: for the token), so there a window opens at once, in the tap, and
-   * gets the address when it is there; iOS then asks whether to download.
+   * iPhone or iPad cannot ask where to save (it loaded the whole film without
+   * a question), so there a small window offers Safari, which asks, or the
+   * link to copy. Both carry a link for this one file, valid 30 minutes; the
+   * address is fetched first, so the tap in the window can use it at once.
    */
   async function downloadFile(serverId, path) {
-    const win = isApple && isStandalone() ? window.open("about:blank", "_blank") : null;
+    let url;
     try {
-      const url = await fileUrl(serverId, path, true);
-      if (win) win.location.href = url;
-      else location.href = url;
+      url = await fileUrl(serverId, path, true, isApple && isStandalone(), isApple && isStandalone() ? "link" : "");
     } catch (err) {
-      if (win) win.close();
       toast(err.message, true);
+      return;
     }
+    if (!(isApple && isStandalone())) {
+      location.href = url;
+      return;
+    }
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    await dialog(T("Download"), (box, done) => {
+      box.append(h("p", "selectable", name),
+        h("p", "hint", T("In the app iOS cannot ask where to save a file. Safari can: it asks and puts the file into Files > Downloads.")),
+        h("p", "hint", T("The link opens only this file and is valid for 30 minutes. Do not pass it on.")));
+      const safari = button("primary", T("Download in Safari"), () => {
+        // Safari's own way in, from iOS 17 on: x-safari-https://…
+        location.href = "x-safari-" + url;
+        done(true);
+      });
+      const copy = button("ghost", T("Copy link"), () => {
+        let copying;
+        try {
+          copying = navigator.clipboard.writeText(url);
+        } catch (e) {
+          copying = Promise.reject(e);
+        }
+        copying.then(() => {
+          toast(T("Link copied. Paste it into Safari; it is valid for 30 minutes."));
+          done(true);
+        }, () => {
+          // No clipboard: the link to copy by hand.
+          const field = h("textarea", "selectable");
+          field.value = url;
+          field.readOnly = true;
+          field.rows = 4;
+          copy.replaceWith(field);
+          field.focus();
+          field.select();
+        });
+      });
+      box.append(h("div", "dialog-buttons", null, button("ghost", T("Cancel"), () => done(null)), copy, safari));
+    });
   }
 
   async function ping(serverId) {

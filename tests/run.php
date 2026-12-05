@@ -299,6 +299,15 @@ $tk = json_decode($r['body'], true);
 $tp = explode('.', $tk['token'] ?? '..');
 check('admin token for the administrator, signed with the key', $r['status'] === 200 && $tk['url'] === 'https://vault.example.org/.player'
     && hash_equals(hash_hmac('sha256', $tp[0] . '.' . $tp[1], $key, true), appB64d($tp[2])) && json_decode(appB64d($tp[1]), true)['s'] === 'a', $r['body']);
+$r = req("$base/index.php?action=token&server=$sid&scope=r&for=download&file=" . rawurlencode('/Films/a.mkv'), 'GET', null, $enHeader);
+$claims = json_decode(appB64d(explode('.', json_decode($r['body'], true)['token'] ?? '..')[1]), true);
+check('download token of an administrator: this one file only', $r['status'] === 200 && ($claims['f'] ?? '') === '/Films/a.mkv' && !isset($claims['p']), $r['body']);
+$r = req("$base/index.php?action=token&server=$sid&scope=r&for=link&file=" . rawurlencode('/Films/a.mkv'), 'GET', null, $enHeader);
+$claims = json_decode(appB64d(explode('.', json_decode($r['body'], true)['token'] ?? '..')[1]), true);
+check('link token: one file, 30 minutes', $r['status'] === 200 && ($claims['f'] ?? '') === '/Films/a.mkv'
+    && json_decode($r['body'], true)['exp'] - time() <= APP_TOKEN_LINK_SECONDS && json_decode($r['body'], true)['exp'] - time() > APP_TOKEN_LINK_SECONDS - 60, $r['body']);
+check('link token without a file: refused', req("$base/index.php?action=token&server=$sid&scope=r&for=link", 'GET', null, $enHeader)['status'] === 400);
+check('token for something unknown: refused', req("$base/index.php?action=token&server=$sid&scope=r&for=all&file=%2Fx", 'GET', null, $enHeader)['status'] === 400);
 $r = $post('progress_save', ['server' => $sid, 'path' => '/Films/a.mkv', 'pos' => 600.5, 'dur' => 5400]);
 $r = $post('progress_save', ['server' => $sid, 'path' => '/Films/a.mkv', 'pos' => 700, 'dur' => 5400]);
 $state = json_decode(req("$base/index.php?action=state", 'GET', null, $enHeader)['body'], true);

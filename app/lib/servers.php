@@ -27,6 +27,7 @@ const APP_PAIRING_PREFIX = 'cbplayer1.';
 const APP_TOKEN_READ_SECONDS = 6 * 3600;   // a film paused for a while still plays on
 const APP_TOKEN_ADMIN_SECONDS = 15 * 60;   // changing files: short, the page asks again
 const APP_TOKEN_GIVEN_SECONDS = 15 * 60;   // the folder list of a plain account: a change shows soon
+const APP_TOKEN_LINK_SECONDS = 30 * 60;    // a link to one file that leaves the page (copied, Safari): short
 const APP_ACCESS_MAX_PATHS = 1000;         // the token of a plain account carries them all,
 const APP_ACCESS_MAX_BYTES = 40000;        // in a header the server reads up to 64 KB of
 
@@ -154,8 +155,13 @@ function appSignToken(string $clientId, string $key, string $scope, $what, int $
  * administrator gave a plain account), changing only for administrators of
  * a server that allows it. With $file: a token for that one file.
  */
-function appTokenFor(array $me, int $serverId, string $scope, string $file = ''): array
+function appTokenFor(array $me, int $serverId, string $scope, string $file = '', string $purpose = ''): array
 {
+    // A download and a link that leaves the page hold one file only, also for an administrator:
+    // the address lands in the browser's history or somewhere else.
+    if ($purpose !== '' && ($file === '' || $scope !== 'r')) {
+        throw new UserError(appT('The request was not complete.'), appT('Please reload the page.'));
+    }
     $s = appServer($serverId);
     if ($scope === 'a' && (!$me['is_admin'] || (int)$s['admin'] !== 1)) {
         throw new UserError(appT('Only administrators may change files.'), '', 403);
@@ -169,12 +175,15 @@ function appTokenFor(array $me, int $serverId, string $scope, string $file = '')
             if (!appMayRead($given, $file)) throw new UserError(appT('Your account may not open this file.'), '', 403);
             $what = ['f' => $file];
         }
+    } elseif ($purpose !== '') {
+        $what = ['f' => $file];
     }
     $key = appOpenKey((string)$s['key_enc']);
     if (strlen($key) !== 32) {
         throw new UserError(appT('The key of this server cannot be read.'), appT('Remove the server and pair it again with a new code.'), 500);
     }
     $seconds = $scope === 'a' ? APP_TOKEN_ADMIN_SECONDS : (is_array($what) && !isset($what['f']) ? APP_TOKEN_GIVEN_SECONDS : APP_TOKEN_READ_SECONDS);
+    if ($purpose === 'link') $seconds = APP_TOKEN_LINK_SECONDS;
     $t = appSignToken((string)$s['client_id'], $key, $scope, $what, $seconds, $me['name']);
     return $t + ['url' => (string)$s['url']];
 }
