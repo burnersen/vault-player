@@ -422,6 +422,8 @@ window.VaultViewer = (function () {
       osd(T("Speed {0}×", String(media.playbackRate).replace(".", ",")));
     };
     const fullscreen = () => {
+      // On a phone or tablet the cinema mode of gestures.js, with the gestures (where it can).
+      if (state.touch && state.touch.fullscreen()) return;
       const fs = document.fullscreenElement || document.webkitFullscreenElement;
       if (fs) {
         (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -487,11 +489,15 @@ window.VaultViewer = (function () {
     };
     // A click on the film plays or pauses it, a double click goes full screen.
     let clickTimer = 0;
+    // A finger is handled by gestures.js on phones and tablets; the click the browser adds after it does nothing.
+    const byFinger = () => Date.now() - Number(media.dataset.touchAt || 0) < 800;
     media.addEventListener("click", () => {
+      if (byFinger()) return;
       clearTimeout(clickTimer);
       clickTimer = setTimeout(play, 220);
     });
     media.addEventListener("dblclick", () => {
+      if (byFinger()) return;
       clearTimeout(clickTimer);
       fullscreen();
     });
@@ -551,6 +557,15 @@ window.VaultViewer = (function () {
     stage.append(media);
     state.media = media;
     state.controls = controlsFor(state, media, stage);
+    if (ctx.kind === "video" && window.VaultTouch) {
+      // The iPhone sets the volume only through the browser's audio path, and that needs CORS.
+      if (VaultTouch.wantsCors()) media.crossOrigin = "anonymous";
+      const c = state.controls;
+      state.touch = VaultTouch.attach({
+        overlay: state.overlay, stage, media, T, osd: c.osd, jump: c.jump, play: c.play,
+        cutting: () => !state.overlay.querySelector(".cut").hidden,
+      });
+    }
 
     let probed = null;
     const checking = ctx.server.ffmpeg && ctx.kind === "video" ? ctx.probe(ctx.path) : Promise.resolve(null);
@@ -605,6 +620,20 @@ window.VaultViewer = (function () {
     media.addEventListener("error", async () => {
       if (state.closed) return;
       const err = media.error;
+      // A server that does not answer CORS for this page: load again without, as before.
+      if (media.crossOrigin && !media.dataset.noCors) {
+        media.dataset.noCors = "1";
+        const at = media.currentTime;
+        media.removeAttribute("crossorigin");
+        try {
+          media.src = await ctx.fileUrl(ctx.path, false, true);
+          if (at) media.currentTime = at;
+          media.play().catch(() => {});
+          return;
+        } catch (e) {
+          /* explained below */
+        }
+      }
       if (err && err.code === err.MEDIA_ERR_NETWORK && retried < 2) {
         retried++;
         const at = media.currentTime;
@@ -684,6 +713,7 @@ window.VaultViewer = (function () {
       state.media.load();
     }
     document.removeEventListener("keydown", state.onKey);
+    if (state.touch) state.touch.close();
     if (state.onHide) {
       window.removeEventListener("pagehide", state.onHide);
       document.removeEventListener("visibilitychange", state.onHide);
@@ -709,12 +739,14 @@ window.VaultViewer = (function () {
     const panel = state.overlay.querySelector(".cut");
     if (!panel.hidden) {
       panel.hidden = true;
-      return;
+    } else {
+      if (!state.cut) state.cut = { segments: [], start: null, mode: "keep" };
+      if (!state.tl) state.tl = makeTimeline(state);
+      renderCut(state);
+      panel.hidden = false;
     }
-    if (!state.cut) state.cut = { segments: [], start: null, mode: "keep" };
-    if (!state.tl) state.tl = makeTimeline(state);
-    renderCut(state);
-    panel.hidden = false;
+    // The cinema mode of a phone held sideways gives way to the cut bar, and comes back after.
+    if (state.touch) state.touch.cutChanged();
   }
 
   /* --- the cut bar: the whole film, what stays and what goes ------------- */

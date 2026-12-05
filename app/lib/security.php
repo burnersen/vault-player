@@ -104,6 +104,7 @@ function appServeAsset(string $f): void
         'app.css' => 'text/css; charset=utf-8',
         'app.js' => 'text/javascript; charset=utf-8',
         'viewer.js' => 'text/javascript; charset=utf-8',
+        'gestures.js' => 'text/javascript; charset=utf-8',
         'settings.js' => 'text/javascript; charset=utf-8',
         'browse.js' => 'text/javascript; charset=utf-8',
         'fetch.js' => 'text/javascript; charset=utf-8',
