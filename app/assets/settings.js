@@ -10,7 +10,7 @@
 "use strict";
 
 window.VaultSettings = function (ui) {
-  const { T, h, button, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show, serverInfo, tokens } = ui;
+  const { T, h, button, kindOf, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show, serverInfo, tokens } = ui;
 
   async function passwordDialog() {
     await dialog(T("Change my password"), (box, done) => {
@@ -214,16 +214,16 @@ window.VaultSettings = function (ui) {
 
     await dialog(T("What {0} may see", user.name), (box, done) => {
       box.classList.add("wide");
-      box.append(h("p", "hint", T("A ticked folder gives its films and files, also ones added later. Its subfolders are ticked along; a folder made later stays hidden until you tick it here.")));
+      box.append(h("p", "hint", T("A tick shares. Tap a folder to go in and leave out single subfolders or files there.")),
+        h("p", "hint", T("A shared folder also gives films added later; a folder made later stays hidden until you tick it here.")));
       const sections = [];
       let busy = false;
 
       ui.servers().forEach((s) => {
         const found = access.find((a) => a.server === s.id);
         const given = new Set(found ? found.paths : []);
-        const nodes = []; // {path, dir, box, li}
+        const nodes = []; // the rows shown: {path, dir, box, badge}
         const status = h("span", "hint", "");
-        const tree = h("ul", "tree");
 
         const count = () => {
           status.textContent = given.size ? T("{0} ticked", given.size) : T("nothing");
@@ -234,17 +234,24 @@ window.VaultSettings = function (ui) {
               n.box.checked = given.has(n.path);
               n.box.indeterminate = !n.box.checked && [...given].some((g) => under(g, n.path));
               n.box.disabled = false;
+              const state = stateOf(n.path);
+              n.badge.textContent = BADGE[state];
+              n.badge.className = "access-badge " + state;
             } else {
               const viaFolder = given.has(parentOf(n.path));
               const viaFilm = !viaFolder && !given.has(n.path) && [...given].some((g) => subtitleOf(g, n.path));
               n.box.checked = viaFolder || viaFilm || given.has(n.path);
-              n.box.disabled = viaFolder || viaFilm;
+              n.box.disabled = viaFilm;
               n.box.title = viaFolder ? T("Comes with its folder.") : viaFilm ? T("Comes with its film.") : "";
             }
           });
           count();
         };
-        const list = async (path) => (await srv(s.id, "r", "GET", "/v1/list?path=" + encodeURIComponent(path))).entries;
+        const listed = new Map(); // folder -> its entries, once listed
+        const list = async (path) => {
+          if (!listed.has(path)) listed.set(path, (await srv(s.id, "r", "GET", "/v1/list?path=" + encodeURIComponent(path))).entries);
+          return listed.get(path);
+        };
 
         // All folders below path that there are now (for ticking a folder with its subfolders).
         const collect = async (path, out) => {
@@ -286,49 +293,100 @@ window.VaultSettings = function (ui) {
           }
         });
 
-        const branch = (path, ul) => {
-          ul.replaceChildren(h("li", "muted", T("Loading …")));
-          list(path).then((items) => {
-            ul.replaceChildren();
-            if (!items.length) ul.append(h("li", "muted", T("Empty folder")));
-            items.forEach((e) => {
-              const p = join(path, e.name);
-              const li = h("li", "");
-              const cb = document.createElement("input");
-              cb.type = "checkbox";
-              const node = { path: p, dir: e.dir, box: cb, li };
-              nodes.push(node);
-              const row = h("div", "tree-row");
-              if (e.dir) {
-                const kids = h("ul", "tree");
-                kids.hidden = true;
-                const toggle = button("tree-toggle", "▸", () => {
-                  kids.hidden = !kids.hidden;
-                  toggle.textContent = kids.hidden ? "▸" : "▾";
-                  toggle.setAttribute("aria-expanded", String(!kids.hidden));
-                  if (!kids.hidden && !kids.dataset.loaded) {
-                    kids.dataset.loaded = "1";
-                    branch(p, kids);
-                  }
-                });
-                toggle.setAttribute("aria-label", T("Open {0}", e.name));
-                toggle.setAttribute("aria-expanded", "false");
-                cb.addEventListener("change", () => tickFolder(p, cb.checked));
-                row.append(toggle, h("label", "tree-label", null, cb, h("span", "icon icon-folder", ""), h("span", "", e.name)));
-                li.append(row, kids);
-              } else {
-                cb.addEventListener("change", () => {
-                  if (cb.checked) given.add(p);
-                  else given.delete(p);
-                  refresh();
-                });
-                row.append(h("span", "tree-toggle", ""), h("label", "tree-label", null, cb, h("span", "", e.name)));
-                li.append(row);
-              }
-              ul.append(li);
-            });
+        // One folder at a time, as in the file manager: tap a folder to go in,
+        // the box on the left ticks it. What was listed stays for the dialog.
+        let here = "/";
+        let uid = 0;
+        const crumbs = h("nav", "crumbs access-crumbs");
+        const rows = h("ul", "access-list");
+
+        // on: given with everything below that was looked at; part: some of it; off: nothing.
+        const stateOf = (path) => {
+          if (!given.has(path)) return [...given].some((g) => under(g, path)) ? "part" : "off";
+          for (const [dir, items] of listed) {
+            if (dir !== path && !under(dir, path)) continue;
+            if (!given.has(dir)) continue;
+            if (items.some((e) => e.dir && !given.has(join(dir, e.name)))) return "part";
+          }
+          return "on";
+        };
+        const BADGE = { on: T("Shared"), part: T("Partly"), off: T("Hidden") };
+
+        const row = (e, p, self) => {
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.id = "access-" + s.id + "-" + ++uid;
+          const tick = h("label", "access-tick", null, cb);
+          const badge = e.dir ? h("span", "access-badge", "") : null;
+          const name = h("span", "access-name", self ? T("Whole folder: {0}", e.name) : e.name);
+          let main;
+          if (e.dir && !self) {
+            main = button("access-main", "", () => open(p));
+            main.append(h("span", "icon icon-folder", ""), name, badge, h("span", "access-chev", "›"));
+            main.setAttribute("aria-label", T("Open {0}", e.name));
+          } else {
+            main = h("label", "access-main", null, self ? null : h("span", "icon icon-" + kindOf(e), ""), name, badge);
+            main.htmlFor = cb.id;
+          }
+          if (e.dir) cb.addEventListener("change", () => tickFolder(p, cb.checked));
+          else cb.addEventListener("change", () => {
+            const dir = parentOf(p);
+            if (!cb.checked && given.has(dir)) {
+              // One file left out of a shared folder: the folder is no longer
+              // given as a whole, its other files are, one by one.
+              given.delete(dir);
+              (listed.get(dir) || []).forEach((f) => {
+                const fp = join(dir, f.name);
+                if (!f.dir && fp !== p && !subtitleOf(p, fp)) given.add(fp);
+              });
+            } else if (cb.checked) given.add(p);
+            else given.delete(p);
             refresh();
-          }).catch((e) => ul.replaceChildren(h("li", "danger-text", e.message)));
+          });
+          nodes.push({ path: p, dir: e.dir, box: cb, badge });
+          return h("li", self ? "access-row access-self" : "access-row", null, tick, main);
+        };
+
+        const renderCrumbs = () => {
+          crumbs.replaceChildren();
+          crumbs.hidden = here === "/"; // the server's name stands above already
+          const add = (text, path) => {
+            if (crumbs.childElementCount) crumbs.append(h("span", "sep", "›"));
+            crumbs.append(path === here ? h("strong", "", text) : button("link", text, () => open(path)));
+          };
+          add(s.name, "/");
+          let path = "";
+          here.split("/").filter(Boolean).forEach((part) => {
+            path += "/" + part;
+            add(part, path);
+          });
+        };
+
+        const open = async (path) => {
+          here = path;
+          renderCrumbs();
+          rows.replaceChildren(h("li", "muted access-note", T("Loading …")));
+          let items;
+          try {
+            items = await list(path);
+          } catch (e) {
+            if (here === path) rows.replaceChildren(h("li", "danger-text access-note", e.message));
+            return;
+          }
+          if (here !== path) return;
+          nodes.length = 0;
+          rows.replaceChildren();
+          if (path !== "/") {
+            const name = path.slice(path.lastIndexOf("/") + 1);
+            const up = parentOf(path);
+            rows.append(h("li", "", null, button("up-row", "↑ " + (up === "/" ? s.name : up.slice(up.lastIndexOf("/") + 1)), () => open(up))));
+            rows.append(row({ name, dir: true }, path, true));
+          }
+          const sorted = items.slice().sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+          sorted.forEach((e) => rows.append(row(e, join(path, e.name), false)));
+          if (!items.length) rows.append(h("li", "muted access-note", T("Empty folder")));
+          refresh();
+          rows.scrollTop = 0;
         };
 
         const all = button("link", T("Everything there is now"), () => withBusy(async () => {
@@ -342,9 +400,9 @@ window.VaultSettings = function (ui) {
         });
         const section = h("section", "card access-server", null,
           h("div", "row between wrap", null, h("h3", "", s.name), status),
-          h("div", "row wrap", null, all, none), tree);
+          h("div", "row wrap", null, all, none), crumbs, rows);
         box.append(section);
-        branch("/", tree);
+        open("/");
         count();
         sections.push({ server: s, given });
       });

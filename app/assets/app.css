@@ -274,16 +274,29 @@ textarea { resize: vertical; min-height: 90px; }
 /* What a plain account may see: a tree of folders with ticks. */
 .dialog.wide { width: min(720px, 100%); }
 .dialog.busy { cursor: progress; }
-.dialog.busy .tree, .dialog.busy .access-server .link { pointer-events: none; opacity: .6; }
+.dialog.busy .access-list, .dialog.busy .access-server .link { pointer-events: none; opacity: .6; }
 .access-server { margin: 12px 0; padding: 12px 14px; }
 .access-server h3 { margin: 0; }
-.tree { list-style: none; margin: 0; padding: 0 0 0 18px; }
-.access-server > .tree { padding-left: 0; max-height: 45vh; overflow: auto; margin-top: 6px; }
-.tree-row { display: flex; align-items: center; gap: 4px; min-height: 30px; }
-.tree-toggle { width: 26px; flex: none; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font: inherit; text-align: center; }
-.tree-label { display: flex; align-items: center; gap: 8px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
-.tree-label input { accent-color: var(--navy); width: 17px; height: 17px; flex: none; margin: 0; }
-.tree-label input:disabled + span { opacity: .75; }
+.access-crumbs { margin: 10px 0 6px; font-size: 14px; }
+.access-crumbs .link { padding: 6px 2px; }
+.access-list { list-style: none; margin: 0; padding: 0; max-height: 55vh; overflow: auto; overscroll-behavior: contain; }
+.access-list .up-row { position: static; margin: 4px 0; }
+.access-row { display: flex; align-items: stretch; min-height: 50px; border-bottom: 1px solid var(--border); }
+.access-row:last-child { border-bottom: 0; }
+.access-self { background: var(--navy-soft); border-radius: var(--radius-s); border-bottom: 0; margin-bottom: 4px; }
+.access-tick { flex: none; width: 50px; display: grid; place-items: center; cursor: pointer; }
+.access-tick input { accent-color: var(--navy); width: 22px; height: 22px; margin: 0; cursor: pointer; }
+.access-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-s); }
+button.access-main:hover, button.access-main:focus-visible { background: var(--navy-soft); }
+.access-main .icon { flex: none; }
+.access-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.access-self .access-name { font-weight: 600; }
+.access-row input:disabled ~ * , .access-row input:disabled { opacity: .75; }
+.access-badge { flex: none; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; color: var(--muted); background: var(--bg); }
+.access-badge.on { color: var(--ok); background: var(--ok-soft); }
+.access-badge.part { color: var(--warn); background: var(--amber-soft); }
+.access-chev { flex: none; font-size: 22px; line-height: 1; color: var(--navy); padding: 0 2px; }
+.access-note { padding: 12px 6px; }
 .add-server textarea { font-family: var(--mono); font-size: 12px; }
 .upload-panel { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
 .dialog .card { margin-top: 12px; }
@@ -403,9 +416,9 @@ audio.viewer-media { position: static; height: auto; width: min(700px, 92%); bac
   .viewer-tools .tool { flex: 1 0 auto; justify-content: center; padding: 8px 10px; font-size: 13px; }
   .dialog { padding: 20px 16px 14px; }
   .trash-row { flex-direction: column; align-items: stretch; }
-  .tree-row { min-height: 40px; }
-  .tree-toggle { width: 36px; height: 36px; }
-  .tree-label input { width: 22px; height: 22px; }
+  .access-server { padding: 10px 8px; }
+  .access-row { min-height: 54px; }
+  .access-tick input { width: 26px; height: 26px; }
 }
 
 /* Search with its scope: this folder or the whole vault (search.js). */
