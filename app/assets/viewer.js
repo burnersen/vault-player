@@ -423,8 +423,6 @@ window.VaultViewer = (function () {
       osd(T("Speed {0}×", String(media.playbackRate).replace(".", ",")));
     };
     const fullscreen = () => {
-      // On a phone or tablet the cinema mode of gestures.js, with the gestures (where it can).
-      if (state.touch && state.touch.fullscreen()) return;
       const fs = document.fullscreenElement || document.webkitFullscreenElement;
       if (fs) {
         (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -490,15 +488,11 @@ window.VaultViewer = (function () {
     };
     // A click on the film plays or pauses it, a double click goes full screen.
     let clickTimer = 0;
-    // A finger is handled by gestures.js on phones and tablets; the click the browser adds after it does nothing.
-    const byFinger = () => Date.now() - Number(media.dataset.touchAt || 0) < 800;
     media.addEventListener("click", () => {
-      if (byFinger()) return;
       clearTimeout(clickTimer);
       clickTimer = setTimeout(play, 220);
     });
     media.addEventListener("dblclick", () => {
-      if (byFinger()) return;
       clearTimeout(clickTimer);
       fullscreen();
     });
@@ -558,13 +552,6 @@ window.VaultViewer = (function () {
     stage.append(media);
     state.media = media;
     state.controls = controlsFor(state, media, stage);
-    if (ctx.kind === "video" && window.VaultTouch) {
-      const c = state.controls;
-      state.touch = VaultTouch.attach({
-        overlay: state.overlay, stage, media, T, toast: ctx.toast, osd: c.osd, jump: c.jump, play: c.play,
-        cutting: () => !state.overlay.querySelector(".cut").hidden,
-      });
-    }
 
     let probed = null;
     const checking = ctx.server.ffmpeg && ctx.kind === "video" ? ctx.probe(ctx.path) : Promise.resolve(null);
@@ -698,7 +685,6 @@ window.VaultViewer = (function () {
       state.media.load();
     }
     document.removeEventListener("keydown", state.onKey);
-    if (state.touch) state.touch.close();
     if (state.onHide) {
       window.removeEventListener("pagehide", state.onHide);
       document.removeEventListener("visibilitychange", state.onHide);
@@ -724,14 +710,12 @@ window.VaultViewer = (function () {
     const panel = state.overlay.querySelector(".cut");
     if (!panel.hidden) {
       panel.hidden = true;
-    } else {
-      if (!state.cut) state.cut = { segments: [], start: null, mode: "keep" };
-      if (!state.tl) state.tl = makeTimeline(state);
-      renderCut(state);
-      panel.hidden = false;
+      return;
     }
-    // The cinema mode of a phone held sideways gives way to the cut bar, and comes back after.
-    if (state.touch) state.touch.cutChanged();
+    if (!state.cut) state.cut = { segments: [], start: null, mode: "keep" };
+    if (!state.tl) state.tl = makeTimeline(state);
+    renderCut(state);
+    panel.hidden = false;
   }
 
   /* --- the cut bar: the whole film, what stays and what goes ------------- */

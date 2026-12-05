@@ -9,8 +9,7 @@
  * settings.js the dialogs for servers, accounts and the password,
  * browse.js the order and the view of a folder, fetch.js loading videos
  * from the internet and the portal logins (administrators), search.js the
- * search in a folder or through a whole vault, gestures.js the fingers on a
- * film and the cinema mode of phones and tablets.
+ * search in a folder or through a whole vault.
  * The texts of the page's language go along as a JSON block (not run as a
  * script, so the Content-Security-Policy stays strict).
  */
@@ -55,7 +54,6 @@ appHead(APP_NAME);
 <div id="select-bar" class="select-bar" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script id="texts" type="application/json"><?= json_encode(appTexts(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-<script src="<?= h(appAsset('gestures.js')) ?>"></script>
 <script src="<?= h(appAsset('viewer.js')) ?>"></script>
 <script src="<?= h(appAsset('settings.js')) ?>"></script>
 <script src="<?= h(appAsset('browse.js')) ?>"></script>

@@ -489,34 +489,6 @@ body:has(.select-bar:not([hidden])) .toast { bottom: 96px; }
 html, body, button, a, input, select, label, .viewer, .viewer-media, .entry { touch-action: manipulation; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
-/* Phones and tablets (gestures.js): fingers on the film, and held sideways the cinema mode. */
-.viewer.touch .viewer-stage { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.viewer.touch .viewer-media { cursor: default; }
-.viewer.cinema.fill .viewer-media { object-fit: cover; }
-.viewer.cinema { background: #000; }
-.viewer.cinema .viewer-stage { position: absolute; inset: 0; min-height: 0; }
-.viewer.cinema .viewer-media { background: #000; }
-.viewer.cinema .viewer-bar, .viewer.cinema .viewer-controls { position: absolute; left: 0; right: 0; z-index: 3; transition: opacity .25s; }
-.viewer.cinema .viewer-tools { display: none; }
-.viewer.cinema .viewer-close { min-width: 52px; min-height: 48px; font-size: 18px; }
-.viewer.cinema .viewer-bar { top: 0; background: linear-gradient(rgba(0, 0, 0, .8), rgba(0, 0, 0, 0)); padding-bottom: 26px; }
-.viewer.cinema .viewer-controls { bottom: 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .85)); padding-top: 28px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-.viewer.cinema .viewer-info { position: absolute; z-index: 3; top: 70px; left: 50%; transform: translateX(-50%); max-width: 88%; border-radius: 12px; transition: opacity .25s; }
-.viewer.cinema.chrome-off .viewer-bar, .viewer.cinema.chrome-off .viewer-controls, .viewer.cinema.chrome-off .viewer-info { opacity: 0; pointer-events: none; }
-.touch-level { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; border-radius: 18px; background: rgba(0, 0, 0, .62); color: #fff; pointer-events: none; }
-.touch-level.left { left: max(28px, env(safe-area-inset-left)); }
-.touch-level.right { right: max(28px, env(safe-area-inset-right)); }
-.touch-level .svg-icon { width: 22px; height: 22px; }
-.touch-level-bar { position: relative; width: 6px; height: 130px; border-radius: 3px; background: rgba(255, 255, 255, .25); overflow: hidden; }
-.touch-level-fill { position: absolute; left: 0; right: 0; bottom: 0; background: #fff; }
-.touch-level-value { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
-.touch-seek { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; min-width: 230px; padding: 14px 22px 16px; border-radius: 18px; background: rgba(0, 0, 0, .66); color: #fff; text-align: center; pointer-events: none; }
-.touch-seek-time { font-size: 28px; font-weight: 750; font-variant-numeric: tabular-nums; }
-.touch-seek-delta { font-size: 15px; font-weight: 600; color: var(--amber); font-variant-numeric: tabular-nums; }
-.touch-seek-bar { position: relative; height: 4px; margin-top: 12px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
-.touch-seek-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--amber); }
-.touch-seek-was { position: absolute; top: -4px; width: 2px; height: 12px; margin-left: -1px; background: #fff; }
-.touch-level[hidden], .touch-seek[hidden] { display: none; }
 
 /* Safe to tap: what deletes stands apart, and every target is big enough for a finger. */
 .menu .menu-apart { margin-top: 8px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; padding-top: 12px; }
