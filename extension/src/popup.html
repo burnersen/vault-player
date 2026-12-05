@@ -20,9 +20,19 @@
 
     <section id="site-part" hidden>
       <p class="site"><span data-i18n="siteLabel"></span> <strong id="site"></strong></p>
-      <button id="save" type="button" class="primary" data-i18n="save"></button>
-      <button id="copy" type="button" class="ghost" data-i18n="copy"></button>
+      <div id="access-part" hidden>
+        <p data-i18n="needAccess"></p>
+        <button id="grant" type="button" class="primary" data-i18n="grant"></button>
+      </div>
+      <div id="ready-part" hidden>
+        <button id="save" type="button" class="primary" data-i18n="save"></button>
+        <button id="copy" type="button" class="ghost" data-i18n="copy"></button>
+      </div>
       <p id="result" class="result" hidden></p>
+      <div id="text-part" hidden>
+        <label for="text" class="hint" data-i18n="textLabel"></label>
+        <textarea id="text" readonly spellcheck="false" rows="4"></textarea>
+      </div>
       <p class="hint" data-i18n="how"></p>
       <p class="warn" data-i18n="secret"></p>
     </section>

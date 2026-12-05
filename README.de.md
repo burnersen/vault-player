@@ -90,7 +90,8 @@ Für die *Portal-Logins* braucht der Server den Login eines Videoportals als `co
 
 - **Chrome, Edge**: `vault-player-cookies-chromium.zip` aus dem [neuesten Release](https://github.com/burnersen/vault-player/releases/latest) laden, entpacken, `chrome://extensions` öffnen, *Entwicklermodus* an, *Entpackte Erweiterung laden*, den Ordner wählen.
 - **Firefox**: `vault-player-cookies-firefox.xpi` aus dem Release (von Mozilla signiert) öffnet sich mit einem Klick. Fehlt sie im Release, lädt `vault-player-cookies-firefox.zip` unter `about:debugging` bis zum nächsten Neustart.
-- Dann: beim Portal anmelden, auf das Keks-Symbol klicken, *cookies.txt speichern*. Die Datei ist wie ein Passwort: nach dem Laden löschen.
+- Beim Installieren fragt der Browser nach Zugriff auf die Webseiten: die Erweiterung braucht ihn, um die Cookies der Seite zu lesen, auf der du bist (sie liest sie nur, wenn du auf ihr Symbol klickst, und schickt nichts irgendwohin).
+- Dann: beim Portal anmelden, auf das Keks-Symbol klicken, *cookies.txt speichern* oder *Als Text kopieren*. Das Fenster zeigt den Text auch selbst, zum Kopieren von Hand. Die Datei ist wie ein Passwort: nach dem Laden löschen.
 - Jeder andere Exporter im Netscape-Format geht auch, zum Beispiel "Get cookies.txt LOCALLY".
 
 ## 📁 Wo die Dateien liegen
