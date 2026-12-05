@@ -1367,7 +1367,7 @@
 
   // Servers, accounts and the password: settings.js.
   const settings = VaultSettings({
-    T, h, button, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show,
+    T, h, button, kindOf, input, field, dialog, askText, confirmDialog, toast, api, srv, ping, reloadState, show,
     serverInfo, tokens,
     servers: () => servers,
     me: () => me,
