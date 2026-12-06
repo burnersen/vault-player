@@ -176,6 +176,7 @@
     "no such folder": T("The folder is not there (any more)."),
     "no such file or folder": T("The file is not there (any more)."),
     "a file or folder of that name exists already": T("There is something of that name here already."),
+    "still uploading to the cloud": T("The server is still uploading this file to the cloud. Rename, move or delete it when that is done (the list shows it)."),
     "a file of that name exists already": T("There is something of that name here already."),
     "files can only be moved inside one vault": T("Files can only be moved inside one vault."),
     "the folder of a vault itself cannot be changed here": T("A vault itself cannot be changed here, only what is in it."),
@@ -399,6 +400,7 @@
       message(entries.length ? "" : T("This folder is empty."));
       renderToolbar();
       renderEntries();
+      watchUploads();
       if (again) {
         el("filter").value = again;
         onSearch();
@@ -910,6 +912,33 @@
   }
 
   /** What is shown again after a change: the hits of the search, or the folder. */
+  // While the server still uploads files of this folder, look again every 20 seconds,
+  // quietly: only when nothing else is going on in the page.
+  let uploadTimer = 0;
+  function watchUploads() {
+    clearTimeout(uploadTimer);
+    if (!entries.some((e) => e.uploading)) return;
+    const at = location.hash, sid = here.server, path = here.path;
+    uploadTimer = setTimeout(async () => {
+      const busy = selecting || el("filter").value || document.querySelector(".overlay, .viewer, .menu") ||
+        el("entries").contains(document.activeElement);
+      if (location.hash !== at) return;
+      if (busy) {
+        watchUploads();
+        return;
+      }
+      try {
+        const data = await srv(sid, "r", "GET", "/v1/list?path=" + encodeURIComponent(path));
+        if (location.hash !== at) return;
+        entries = data.entries.map((e) => Object.assign(e, { path: join(path, e.name) }));
+        renderEntries();
+      } catch (e) {
+        return; // the next visit of the folder shows it
+      }
+      watchUploads();
+    }, 20000);
+  }
+
   async function readAfresh(btn) {
     const sid = here.server, path = here.path;
     btn.disabled = true;

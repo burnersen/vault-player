@@ -414,4 +414,6 @@ return [
     'Then delete the original' => 'Danach das Original löschen',
     '{0} items are deleted.' => '{0} Einträge sind gelöscht.',
     '"{0}" is deleted.' => '„{0}“ ist gelöscht.',
+    'uploading to the cloud' => 'wird in die Cloud hochgeladen',
+    'The server is still uploading this file to the cloud. Rename, move or delete it when that is done (the list shows it).' => 'Der Server lädt diese Datei noch in die Cloud hoch. Umbenennen, verschieben oder löschen geht, sobald das fertig ist (die Liste zeigt es an).',
 ];

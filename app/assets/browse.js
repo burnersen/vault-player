@@ -127,9 +127,11 @@ window.VaultBrowse = function (ui) {
   function face(e, kind) {
     const icon = h("span", "icon icon-" + kind, "");
     const name = h("span", "entry-name", e.name);
-    if (view === "compact") return [icon, name, h("span", "entry-size", e.dir ? "" : size(e.size)), h("span", "entry-date", date(e.mtime))];
-    if (view === "tiles") return [icon, name, h("span", "entry-meta", e.dir ? "" : size(e.size))];
-    return [icon, name, h("span", "entry-meta", e.dir ? "" : [size(e.size), date(e.mtime)].filter(Boolean).join(" · "))];
+    // The server still uploads it to the cloud (CryptBridge 0.19.0): renaming waits until it is done.
+    const up = e.uploading ? "⇡ " + T("uploading to the cloud") : "";
+    if (view === "compact") return [icon, name, h("span", "entry-size", e.dir ? "" : up || size(e.size)), h("span", "entry-date", date(e.mtime))];
+    if (view === "tiles") return [icon, name, h("span", "entry-meta", e.dir ? "" : up || size(e.size))];
+    return [icon, name, h("span", "entry-meta", e.dir ? "" : [size(e.size), date(e.mtime), up].filter(Boolean).join(" · "))];
   }
 
   return { sorted, controls, head, face, view: () => view };
