@@ -225,7 +225,7 @@ window.VaultViewer = (function () {
    * saveProgress(path, pos, dur), forgetProgress(path), startJob(kind, path, params) -> Promise,
    * onClose(), openFolder() or null (a button "Open the folder" for a file from elsewhere),
    * neighbour(step) -> the entry before (-1) or after (1) in the folder, or null,
-   * openOther(entry), trash() -> Promise<bool> or null (into the trash, with undo).
+   * openOther(entry), trash() -> Promise<bool> or null (deletes the file, see trashEntries in app.js).
    */
   function open(ctx) {
     // The back button (phone, mouse, browser) closes the player and leaves
@@ -311,7 +311,7 @@ window.VaultViewer = (function () {
     };
     if (ctx.trash) {
       deleter = button("tool delete-tool", T("Delete"), arm);
-      deleter.title = T("Into the trash: tap twice (or press Delete twice).");
+      deleter.title = T("Delete for good: tap twice (or press Delete twice).");
     }
     state.keys = { before, after, arm: ctx.trash ? arm : null };
 
@@ -1363,7 +1363,7 @@ window.VaultViewer = (function () {
 
     const options = h("div", "row wrap");
     const join = checkbox(T("Join the parts into one file"), true);
-    const trashBox = checkbox(T("Then move the original to the trash"), false);
+    const trashBox = checkbox(T("Then delete the original"), false);
     const format = document.createElement("select");
     [["", T("Same format as the original")], ["mp4", "MP4"], ["mkv", "MKV"]].forEach(([v, label]) => {
       const o = h("option", "", label);
@@ -1381,7 +1381,7 @@ window.VaultViewer = (function () {
       }
       go.disabled = true;
       try {
-        await ctx.startJob("cut", ctx.path, { segments: parts, join: join.input.checked, format: format.value, trash_original: trashBox.input.checked });
+        await ctx.startJob("cut", ctx.path, { segments: parts, join: join.input.checked, format: format.value, delete_original: trashBox.input.checked });
         ctx.toast(T("The server cuts now. The new file ends in -cut and lands next to the original."));
         cut.segments = [];
         renderCut(state);

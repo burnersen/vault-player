@@ -127,7 +127,7 @@ window.VaultSearch = function (ctx) {
       if (!key.startsWith(server + "|")) continue;
       if (job.running) {
         cache.delete(key);
-      } else if (op === "trash" || op === "delete") {
+      } else if (op === "trash" || op === "delete" || op === "remove") {
         job.list = job.list.filter((e) => !under(e.path));
       } else if ((op === "rename" || op === "move") && to) {
         job.list.forEach((e) => {
