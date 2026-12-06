@@ -1317,27 +1317,32 @@
     menu(ev.currentTarget, items);
   });
 
-  // Light, dark or like the system ("").  Remembered per device in a cookie,
-  // so the server sets it before the first paint. The button in the bar
-  // switches between light and dark; the menu goes back to the system.
+  // Like the system (""), light, dark or black (for OLED screens). Remembered
+  // per device in a cookie, so the server sets it before the first paint.
+  // The button in the bar goes round all four; the menu goes back to the system.
   const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  const isDark = () => {
-    const theme = document.documentElement.dataset.theme;
-    return theme ? theme === "dark" : darkQuery.matches;
+  const THEMES = ["", "light", "dark", "black"];
+  const themeNow = () => {
+    const t = document.documentElement.dataset.theme || "";
+    return THEMES.includes(t) ? t : "";
   };
+  const themeName = (t) => ({ light: T("Theme: light"), dark: T("Theme: dark"), black: T("Theme: black") })[t] || T("Theme: like the system");
   function setTheme(next) {
     const root = document.documentElement;
     if (next) root.dataset.theme = next;
     else delete root.dataset.theme;
     document.cookie = "app_theme=" + next + "; path=" + location.pathname.replace(/[^/]*$/, "") + "; max-age=31536000; samesite=lax";
+    // The bar of the phone and of an installed app: black with the black theme, else the navy of the top bar.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = next === "black" ? "#000000" : "#1c3f78";
     renderThemeButton();
-    if (!next) toast(T("Theme: like the system"));
+    toast(themeName(next));
   }
   function renderThemeButton() {
     const b = el("theme-button");
-    const dark = isDark();
-    b.replaceChildren(icon(dark ? "sun" : "moon"));
-    const label = dark ? T("Switch to light") : T("Switch to dark");
+    const t = themeNow();
+    b.replaceChildren(icon(t === "" ? "auto" : t === "light" ? "sun" : t === "black" ? "black" : "moon"));
+    const label = themeName(t) + " · " + T("tap: {0}", themeName(THEMES[(THEMES.indexOf(t) + 1) % THEMES.length]));
     b.title = label;
     b.setAttribute("aria-label", label);
   }
@@ -1356,6 +1361,12 @@
     if (name === "sun") {
       add("circle", { cx: 12, cy: 12, r: 4.2 });
       add("path", { d: "M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" });
+    } else if (name === "auto") {
+      // Half light, half dark: like the system.
+      add("circle", { cx: 12, cy: 12, r: 8.5 });
+      add("path", { d: "M12 3.5a8.5 8.5 0 0 1 0 17z", fill: "currentColor" });
+    } else if (name === "black") {
+      add("path", { d: "M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z", fill: "currentColor" });
     } else if (name === "folder") {
       add("path", { d: "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" });
     } else {
@@ -1363,7 +1374,7 @@
     }
     return svg;
   }
-  el("theme-button").addEventListener("click", () => setTheme(isDark() ? "light" : "dark"));
+  el("theme-button").addEventListener("click", () => setTheme(THEMES[(THEMES.indexOf(themeNow()) + 1) % THEMES.length]));
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", renderThemeButton);
   renderThemeButton();
 

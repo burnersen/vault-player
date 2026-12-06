@@ -52,7 +52,7 @@ Ein Update geht genauso: den neuen Installer in denselben Ordner laden und öffn
 - **Komfort im Player, alles freiwillig** (*Optionen* in der Leiste, aus, bis du es einschaltest): die nächste Datei im Ordner von selbst abspielen (mit 8 Sekunden zum Abbrechen), ein Doppeltipp links oder rechts auf den Film springt am Handy und Tablet 10 Sekunden, nach einer Pause von über einer Minute geht es 3 Sekunden früher weiter, und ein Einschlaf-Timer pausiert nach 15 bis 90 Minuten oder am Ende der Datei. Auf dem Sperrbildschirm, im Kontrollzentrum, mit Kopfhörern und Medientasten siehst du die Datei und kannst pausieren und springen. In der Bildansicht wechselt ein Wischen zum Bild davor oder danach.
 - **Mist gleich im Player aussortieren**: zweimal *Löschen* (oder zweimal Entf) schiebt den Film in den Papierkorb, und der nächste startet. Jedes Löschen lässt sich 10 Sekunden lang rückgängig machen.
 - **Dateien verwalten überall**: Administratoren benennen um, verschieben und löschen auch in den Treffern einer Suche, mehrere auf einmal (*Mehrere auswählen*) und mit zweimal Entf.
-- **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell oder dunkel, jederzeit umschaltbar (hell und dunkel mit einem Klick in der Leiste).
+- **Mehrere Server** in einem Web-Player, Deutsch oder Englisch, hell, dunkel oder schwarz (reines Schwarz für OLED-Bildschirme), oder wie das System, jederzeit umschaltbar mit einem Knopf in der Leiste. Der ganze Web-Player folgt der Wahl: Seiten, Einstellungen, der Player, das Schneiden.
 - **Deine Daten bleiben deine:** nichts wird von fremden Servern geladen, kein Tracking. Der Browser spricht nur mit diesem Web-Player und mit deinem eigenen CryptBridge-Server.
 
 ## 🖥️ Zwei Wege
@@ -79,7 +79,7 @@ Das entscheidet der Browser. Als Faustregel:
 | MKV | ✅ | ✅ | ❌ in MP4 umwandeln |
 | AC-3- / DTS-Ton | ❌ meist | ❌ | AC-3 ✅, DTS ❌ |
 
-Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein Browser nicht abspielen kann. *In MP4 umwandeln* lässt das Bild, wie es ist, und wandelt nur Ton, den der Browser nicht kann, in AAC.
+Bevor ein Film startet, prüft der Player die Datei und sagt, welchen Teil dein Browser nicht abspielen kann. *Mehr Details* unter dem Film zeigt die Datei (Größe, Länge, Bitrate), das Bild (Codec, Profil, Auflösung, Bildrate, 8 oder 10 Bit, HDR), jede Tonspur (Codec, 5.1 oder Stereo, Sprache, Name) und die Untertitel; Bildrate, HDR und Abtastrate brauchen CryptBridge 0.18.1 oder neuer. *In MP4 umwandeln* lässt das Bild, wie es ist, und wandelt nur Ton, den der Browser nicht kann, in AAC.
 
 ## 🔒 Sicherheit
 

@@ -127,7 +127,7 @@ window.VaultViewer = (function () {
     }
     if (audio.length) {
       const playable = audio.filter((a) => browserPlays("audio", a.codec));
-      const list = audio.map((a) => (NAMES[a.codec] || a.codec) + (a.lang ? " " + a.lang : "")).join(", ");
+      const list = audio.map((a) => (NAMES[a.codec] || a.codec) + (a.lang && a.lang !== "und" ? " " + a.lang : "")).join(", ");
       out.lines.push((playable.length ? "✓ " : "✗ ") + T("Sound: {0}", list));
       if (!playable.length) {
         out.sound = false;
@@ -137,6 +137,80 @@ window.VaultViewer = (function () {
       }
     }
     return out;
+  }
+
+  /** 1500000 -> "1.4 MB" (the same steps as the file list). */
+  function bytes(n) {
+    if (!(n > 0)) return "";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) {
+      n /= 1024;
+      i++;
+    }
+    return (i ? n.toFixed(n < 10 ? 1 : 0) : String(n)) + " " + units[i];
+  }
+
+  /**
+   * The details of a film from the server's check (ffprobe), as rows of
+   * [label, text]. Fields that an older CryptBridge does not send are left out.
+   */
+  function detailRows(info, T, name, subFiles) {
+    const rows = [];
+    const lang = (s) => (s.lang && s.lang !== "und" ? s.lang : "");
+    const num = (x, digits) => x.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: digits });
+    const file = [name.replace(/^.*\./, "").toUpperCase()];
+    if (info.size) file.push(bytes(info.size));
+    if (info.duration) file.push(clock(info.duration));
+    const rate = info.bit_rate || (info.size && info.duration ? (info.size * 8) / info.duration : 0);
+    if (rate) file.push(num(rate / 1e6, 1) + " Mbit/s");
+    rows.push([T("File"), file.join(" · ")]);
+    info.streams.filter((s) => s.type === "video").forEach((v) => {
+      const parts = [NAMES[v.codec] || v.codec];
+      if (v.profile) parts.push(v.profile);
+      if (v.width && v.height) {
+        const p = Math.min(v.width, v.height);
+        const label = v.width >= 3800 ? "4K" : v.width >= 2500 ? "1440p" : p >= 1000 || v.width >= 1900 ? "1080p" : p >= 700 || v.width >= 1270 ? "720p" : p >= 470 ? "480p" : "";
+        parts.push(v.width + "×" + v.height + (label ? " (" + label + ")" : ""));
+      }
+      if (v.fps) parts.push(num(v.fps, 2) + " " + T("frames/s"));
+      const depth = /1[02]le|1[02]be|p010/.test(v.pix_fmt || "") ? (/12/.test(v.pix_fmt) ? 12 : 10) : v.pix_fmt ? 8 : 0;
+      if (depth) parts.push(depth + " bit");
+      if (v.color_transfer === "smpte2084") parts.push("HDR10");
+      else if (v.color_transfer === "arib-std-b67") parts.push("HLG");
+      if (/^dv/.test(v.tag || "")) parts.push("Dolby Vision");
+      rows.push([T("Picture"), (browserPlays("video", v.codec) ? "✓ " : "✗ ") + parts.join(" · ")]);
+    });
+    info.streams.filter((s) => s.type === "audio").forEach((a, i, all) => {
+      const ch = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1" }[a.channels] || (a.channels ? a.channels + " " + T("channels") : "");
+      const parts = [NAMES[a.codec] || a.codec, ch, lang(a), a.title, a.sample_rate ? num(a.sample_rate / 1000, 1) + " kHz" : ""];
+      rows.push([all.length > 1 ? T("Sound {0}", i + 1) : T("Sound"), (browserPlays("audio", a.codec) ? "✓ " : "✗ ") + parts.filter(Boolean).join(" · ")]);
+    });
+    const inside = info.streams.filter((s) => s.type === "subtitle");
+    if (inside.length) {
+      rows.push([T("Subtitles in the file"), inside.map((s) => [lang(s) || "?", s.title].filter(Boolean).join(" ")).join(", ") +
+        " (" + T("the browser does not show these; files next to the film it does") + ")"]);
+    }
+    if (subFiles.length) rows.push([T("Subtitles next to it"), subFiles.join(", ")]);
+    return rows;
+  }
+
+  /** A link "Details" under the check that opens the table; open or shut is kept per device. */
+  function detailsPart(info, ctx) {
+    const T = ctx.T;
+    const stem = ctx.name.replace(/\.[^.]+$/, "");
+    const subFiles = ctx.siblings.filter((e) => !e.dir && /\.(srt|vtt)$/i.test(e.name) && e.name.startsWith(stem + "."))
+      .map((e) => e.name.slice(stem.length + 1));
+    const table = h("dl", "viewer-details");
+    detailRows(info, T, ctx.name, subFiles).forEach(([k, v]) => table.append(h("dt", "", k), h("dd", "selectable", v)));
+    const open = store.get("vp-details") === "1";
+    table.hidden = !open;
+    const toggle = button("link", open ? T("Fewer details") : T("More details"), () => {
+      table.hidden = !table.hidden;
+      store.set("vp-details", table.hidden ? "0" : "1");
+      toggle.textContent = table.hidden ? T("More details") : T("Fewer details");
+    });
+    return h("div", "", null, toggle, table);
   }
 
   /* --- the viewer ------------------------------------------------------- */
@@ -824,6 +898,7 @@ window.VaultViewer = (function () {
       probed = p;
       const verdict = judge(p, T, ctx.name);
       showInfo(info, verdict.lines, verdict.bad || !verdict.sound);
+      if (p.streams && p.streams.length) info.append(detailsPart(p, ctx));
       state.duration = p.duration;
     }).catch(() => { /* no check: the browser simply tries */ });
 

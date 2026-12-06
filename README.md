@@ -52,7 +52,7 @@ An update works the same way: upload the new installer into the same folder and 
 - **You decide what every account sees**: tick folders and single films per account, everything there is or nothing. Go into a folder as in the file manager and leave single subfolders or films out; every folder shows whether it is shared, partly or hidden. A ticked folder brings its films along, also new ones; a folder made later stays hidden until you tick it. Renaming or moving keeps the ticks. New accounts see nothing until you choose.
 - **Nothing is lost by a wrong click**: deleting moves files into a trash in the vault, from where they can be restored; the server empties it after 30 days, or you empty it yourself with *Empty the trash*.
 - **Cut films without loss of quality**: mark the parts to keep or to remove and see them on a bar under the film (green stays, red goes, drag the edges, tap to jump), the server cuts them with ffmpeg (no re-encoding, done in seconds) and saves `Film-cut.mp4`; the original can go to the trash right away. **MKV to MP4** in one click the same way.
-- **Several servers** in one web player, and German or English, light or dark, switchable at any time (light and dark with one click in the bar).
+- **Several servers** in one web player, and German or English, light, dark or black (pure black for OLED screens), or like the system, switchable at any time with one button in the bar. The whole web player follows the choice: pages, settings, the player, cutting.
 - **Your data stays yours:** nothing is loaded from other servers, no tracking. The browser talks only to this web player and to your own CryptBridge server.
 
 ## 🖥️ Two ways to run it
@@ -79,7 +79,7 @@ The browser decides. As a rule of thumb:
 | MKV | ✅ | ✅ | ❌ convert to MP4 |
 | AC-3 / DTS sound | ❌ mostly | ❌ | AC-3 ✅, DTS ❌ |
 
-Before a film starts, the player checks the file and says which part your browser cannot play. *Convert to MP4* keeps the picture as it is and converts only sound that the browser cannot play into AAC.
+Before a film starts, the player checks the file and says which part your browser cannot play. *More details* under the film shows the file (size, length, bit rate), the picture (codec, profile, resolution, frame rate, 8 or 10 bit, HDR), every sound track (codec, 5.1 or stereo, language, name) and the subtitles; frame rate, HDR and sample rate need CryptBridge 0.18.1 or newer. *Convert to MP4* keeps the picture as it is and converts only sound that the browser cannot play into AAC.
 
 ## 🔒 Security
 
