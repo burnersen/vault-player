@@ -214,6 +214,7 @@
     if (/^the download broke off/.test(reason)) return REASONS["the download broke off"];
     if (reason === "cancelled") return T("cancelled");
     if (reason === "original moved to the trash") return T("The original is in the trash now.");
+    if (reason === "original deleted") return T("The original is deleted.");
     return null;
   }
 
@@ -479,7 +480,7 @@
       trashEntries(sid, list);
     } else {
       armed = { key, until: Date.now() + 3000 };
-      toast(list.length === 1 ? T("Press Delete again to move \"{0}\" to the trash.", list[0].name) : T("Press Delete again to move {0} items to the trash.", list.length));
+      toast(list.length === 1 ? T("Press Delete again to delete \"{0}\".", list[0].name) : T("Press Delete again to delete {0} items.", list.length));
     }
     return true;
   }
@@ -622,8 +623,8 @@
   function renderToolbar() {
     const bar = el("toolbar");
     bar.replaceChildren();
+    const acts = h("div", "tool-actions");
     if (canChange(here.server) && here.path !== "/") {
-      const acts = h("div", "tool-actions");
       acts.append(button("ghost", T("New folder"), newFolder));
       const upload = document.createElement("input");
       upload.type = "file";
@@ -637,8 +638,14 @@
       acts.append(button("ghost", T("Load from the internet"), () => fetcher.fetchDialog(here.server, here.path)));
       acts.append(button("ghost", T("Trash"), () => trashDialog(here.server, "/" + here.path.split("/")[1])));
       if (entries.length) acts.append(selectButton(here.server));
-      bar.append(acts);
     }
+    // Everyone: the server's drive forgets what it keeps of this folder and reads it from the cloud.
+    if (here.server !== null && here.path !== "/") {
+      const fresh = button("ghost", T("Read afresh"), () => readAfresh(fresh));
+      fresh.title = T("Reads this folder fresh from the cloud, for example after restoring a file in the cloud's own trash.");
+      acts.append(fresh);
+    }
+    if (acts.childElementCount) bar.append(acts);
     if (entries.length) bar.append(browse.controls(redrawFolder));
     bar.hidden = !bar.childElementCount;
   }
@@ -897,12 +904,27 @@
         if (!/\.mp4$/i.test(e.name)) items.push([T("Convert to MP4"), () => startJob(sid, "remux", e.path, {}).then(() => toast(T("The server converts the file now. You find it next to the original as {0}.", e.name.replace(/\.[^.]+$/, "") + ".mp4"))).catch((err) => toast(err.message, true))]);
         items.push([T("Cut"), () => openViewer(sid, e, inHere(sid, e) ? entries : null)]);
       }
-      items.push([T("Move to the trash"), () => trashEntries(sid, [e]), true]);
+      items.push([T("Delete"), () => askDelete(sid, [e]), true]);
     }
     menu(at, items);
   }
 
   /** What is shown again after a change: the hits of the search, or the folder. */
+  async function readAfresh(btn) {
+    const sid = here.server, path = here.path;
+    btn.disabled = true;
+    let ok = false;
+    try {
+      ok = !!(await srv(sid, "r", "GET", "/v1/refresh?path=" + encodeURIComponent(path))).ok;
+    } catch (e) {
+      // An older CryptBridge has no /v1/refresh: the list is loaded again all the same.
+    }
+    search.forget(sid);
+    if (here.server === sid && here.path === path) await refreshView();
+    btn.disabled = false;
+    toast(ok ? T("Read fresh from the cloud.") : T("The list is loaded again. (Reading fresh from the cloud needs CryptBridge 0.19.0.)"));
+  }
+
   async function refreshView() {
     const q = el("filter").value.trim();
     if (searchingVault() && q) searchVault(q);
@@ -934,21 +956,34 @@
   }
 
   /**
-   * Moves entries into the trash, one after the other, and offers to undo
-   * it for 10 seconds. true when at least one went.
+   * Deletes entries for good, one after the other (CryptBridge 0.19.0: the
+   * cloud may keep them in its own trash, pCloud does). A server that does
+   * not know "remove" yet moves them into its trash as before, and then the
+   * toast offers to undo it for 10 seconds. true when at least one went.
    */
   async function trashEntries(sid, list) {
     const slots = [];
+    let gone = 0;
     for (const e of list) {
       try {
-        slots.push((await runOp(sid, { op: "trash", path: e.path })).path);
+        try {
+          await runOp(sid, { op: "remove", path: e.path });
+          gone++;
+        } catch (err) {
+          if (!(err.status === 400 && err.data && err.data.error === "unknown operation")) throw err;
+          slots.push((await runOp(sid, { op: "trash", path: e.path })).path);
+        }
       } catch (err) {
         toast(err.message, true);
         break;
       }
     }
-    if (!slots.length) return false;
+    if (!slots.length && !gone) return false;
     await refreshView();
+    if (!slots.length) {
+      toast(gone === 1 ? T("\"{0}\" is deleted.", list[0].name) : T("{0} items are deleted.", gone));
+      return true;
+    }
     const text = slots.length === 1 ? T("\"{0}\" is in the trash.", list[0].name) : T("{0} items are in the trash.", slots.length);
     toast(text, false, [T("Undo"), async () => {
       try {
@@ -1079,7 +1114,7 @@
       });
     });
     const move = button("ghost", T("Move"), () => moveEntries(list[0].sid, list.map((x) => x.e)));
-    const trash = button("primary danger-bg", T("Move to the trash"), () => trashSelected());
+    const trash = button("primary danger-bg", T("Delete"), () => trashSelected());
     move.disabled = trash.disabled = !n || new Set(list.map((x) => x.sid)).size > 1;
     bar.replaceChildren(h("strong", "", n === 1 ? T("1 chosen") : T("{0} chosen", n)), all, move, trash,
       button("ghost", T("Cancel"), () => startSelecting(false)));
@@ -1088,7 +1123,17 @@
   function trashSelected() {
     const list = [...selected.values()];
     if (!list.length) return;
-    trashEntries(list[0].sid, list.map((x) => x.e));
+    askDelete(list[0].sid, list.map((x) => x.e));
+  }
+
+  /** From a menu or the bar of the chosen: ask once, then delete. */
+  async function askDelete(sid, list) {
+    const one = list.length === 1;
+    const ok = await confirmDialog(one ? T("Delete \"{0}\"?", list[0].name) : T("Delete {0} items?", list.length),
+      (one && list[0].dir ? T("The folder is deleted with everything in it.") + " " : "") +
+      T("It cannot be restored here. Your cloud may keep it in its own trash for a while (pCloud does)."), T("Delete"), true);
+    if (ok) return trashEntries(sid, list);
+    return false;
   }
 
   // A button "Choose" over a folder or the hits, for accounts that may change files.
@@ -1317,27 +1362,32 @@
     menu(ev.currentTarget, items);
   });
 
-  // Light, dark or like the system ("").  Remembered per device in a cookie,
-  // so the server sets it before the first paint. The button in the bar
-  // switches between light and dark; the menu goes back to the system.
+  // Like the system (""), light, dark or black (for OLED screens). Remembered
+  // per device in a cookie, so the server sets it before the first paint.
+  // The button in the bar goes round all four; the menu goes back to the system.
   const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  const isDark = () => {
-    const theme = document.documentElement.dataset.theme;
-    return theme ? theme === "dark" : darkQuery.matches;
+  const THEMES = ["", "light", "dark", "black"];
+  const themeNow = () => {
+    const t = document.documentElement.dataset.theme || "";
+    return THEMES.includes(t) ? t : "";
   };
+  const themeName = (t) => ({ light: T("Theme: light"), dark: T("Theme: dark"), black: T("Theme: black") })[t] || T("Theme: like the system");
   function setTheme(next) {
     const root = document.documentElement;
     if (next) root.dataset.theme = next;
     else delete root.dataset.theme;
     document.cookie = "app_theme=" + next + "; path=" + location.pathname.replace(/[^/]*$/, "") + "; max-age=31536000; samesite=lax";
+    // The bar of the phone and of an installed app: black with the black theme, else the navy of the top bar.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = next === "black" ? "#000000" : "#1c3f78";
     renderThemeButton();
-    if (!next) toast(T("Theme: like the system"));
+    toast(themeName(next));
   }
   function renderThemeButton() {
     const b = el("theme-button");
-    const dark = isDark();
-    b.replaceChildren(icon(dark ? "sun" : "moon"));
-    const label = dark ? T("Switch to light") : T("Switch to dark");
+    const t = themeNow();
+    b.replaceChildren(icon(t === "" ? "auto" : t === "light" ? "sun" : t === "black" ? "black" : "moon"));
+    const label = themeName(t) + " · " + T("tap: {0}", themeName(THEMES[(THEMES.indexOf(t) + 1) % THEMES.length]));
     b.title = label;
     b.setAttribute("aria-label", label);
   }
@@ -1356,6 +1406,12 @@
     if (name === "sun") {
       add("circle", { cx: 12, cy: 12, r: 4.2 });
       add("path", { d: "M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" });
+    } else if (name === "auto") {
+      // Half light, half dark: like the system.
+      add("circle", { cx: 12, cy: 12, r: 8.5 });
+      add("path", { d: "M12 3.5a8.5 8.5 0 0 1 0 17z", fill: "currentColor" });
+    } else if (name === "black") {
+      add("path", { d: "M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z", fill: "currentColor" });
     } else if (name === "folder") {
       add("path", { d: "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.2h8.8A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z" });
     } else {
@@ -1363,7 +1419,7 @@
     }
     return svg;
   }
-  el("theme-button").addEventListener("click", () => setTheme(isDark() ? "light" : "dark"));
+  el("theme-button").addEventListener("click", () => setTheme(THEMES[(THEMES.indexOf(themeNow()) + 1) % THEMES.length]));
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", renderThemeButton);
   renderThemeButton();
 

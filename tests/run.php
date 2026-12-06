@@ -258,6 +258,14 @@ function formToken(string $html): string
 $base = serve($ROOT, ['VAULT_PLAYER_DATA' => $TMP . '/web-data']);
 $enHeader = ['Accept-Language: en'];
 
+// The theme comes from a cookie before the first paint: black also turns the bar of the phone black; unknown values are ignored.
+$r = req("$base/index.php", 'GET', null, array_merge($enHeader, ['Cookie: app_theme=black']));
+check('theme black from the cookie, with a black theme-color', strpos($r['body'], '<html lang="en" data-theme="black">') !== false
+    && strpos($r['body'], '<meta name="theme-color" content="#000000">') !== false);
+$r = req("$base/index.php", 'GET', null, array_merge($enHeader, ['Cookie: app_theme=pink']));
+check('unknown theme in the cookie is ignored', strpos($r['body'], '<html lang="en">') !== false && strpos($r['body'], 'content="#1c3f78"') !== false);
+req('reset-cookies');
+
 $r = req("$base/index.php", 'GET', null, $enHeader);
 check('first start shows set up', $r['status'] === 200 && strpos($r['body'], h(X('Create account'))) !== false, $r['status']);
 check('page has a strict Content-Security-Policy', strpos(implode('', $r['headers']['content-security-policy'] ?? []), "script-src 'self'") !== false);

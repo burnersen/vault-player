@@ -8,11 +8,11 @@
  */
 defined('APP_VERSION') || exit;
 
-/** light, dark or '' (follow the system), remembered per device by app.js. */
+/** light, dark, black (for OLED screens) or '' (follow the system), remembered per device by app.js. */
 function appTheme(): string
 {
     $t = $_COOKIE['app_theme'] ?? '';
-    return $t === 'light' || $t === 'dark' ? $t : '';
+    return in_array($t, ['light', 'dark', 'black'], true) ? $t : '';
 }
 
 function appHead(string $title): void
@@ -23,7 +23,7 @@ function appHead(string $title): void
     // viewport-fit=cover: the page reaches under the notch and the home bar of an iPhone; app.css keeps clear of them.
     // No zoom: the page fits every screen, and a quick second tap on a button of the player must not zoom in.
     echo '<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">', "\n";
-    echo '<meta name="theme-color" content="#1c3f78">', "\n";
+    echo '<meta name="theme-color" content="', $theme === 'black' ? '#000000' : '#1c3f78', '">', "\n";
     echo '<meta name="apple-mobile-web-app-capable" content="yes">', "\n";
     echo '<meta name="mobile-web-app-capable" content="yes">', "\n";
     echo '<meta name="apple-mobile-web-app-title" content="', h(APP_NAME), '">', "\n";
