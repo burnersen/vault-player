@@ -50,7 +50,8 @@ window.VaultViewer = (function () {
    * seconds and before the credits (the last 5 %, at most a minute).
    */
   function unfinished(pos, dur) {
-    return dur > 0 && pos >= 10 && pos < dur - Math.max(5, Math.min(60, dur * 0.05));
+    // Past 90 % a film counts as seen: it leaves "continue watching" and starts from the beginning.
+    return dur > 0 && pos >= 10 && pos < dur * 0.9 && pos < dur - Math.max(5, Math.min(60, dur * 0.05));
   }
 
   /** SubRip to WebVTT: a header and dots instead of commas in the times. */
@@ -309,6 +310,29 @@ window.VaultViewer = (function () {
       const img = h("img", "viewer-image");
       img.alt = ctx.name;
       stage.append(img);
+      // Swipe with one finger: the picture before or after. Two fingers (zoom),
+      // a zoomed page and the edges of the screen (system gestures) stay untouched.
+      let sx = 0, sy = 0, st = 0, multi = false;
+      img.addEventListener("touchstart", (ev) => {
+        multi = multi || ev.touches.length > 1;
+        if (ev.touches.length === 1 && !multi) {
+          sx = ev.touches[0].clientX;
+          sy = ev.touches[0].clientY;
+          st = Date.now();
+        }
+      }, { passive: true });
+      img.addEventListener("touchend", (ev) => {
+        if (ev.touches.length) return;
+        const was = multi;
+        multi = false;
+        const t = ev.changedTouches[0];
+        if (was || !t || Date.now() - st > 700 || sx < 25 || sx > window.innerWidth - 25) return;
+        if (window.visualViewport && window.visualViewport.scale > 1.01) return;
+        const dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+        const other = dx < 0 ? after : before;
+        if (other && current === state) ctx.openOther(other);
+      }, { passive: true });
       ctx.fileUrl(ctx.path, false).then((u) => { img.src = u; }).catch((e) => ctx.toast(e.message, true));
       return;
     }
@@ -335,6 +359,43 @@ window.VaultViewer = (function () {
     },
   };
 
+  // Options of this device, all off until switched on in the panel "Options".
+  const opt = (name) => store.get("vp-" + name) === "1";
+
+  // iPhone and iPad keep the volume to the buttons of the device: a page
+  // that sets it reads 1 back. Then the volume slider would do nothing.
+  let volumeFixed = null;
+  function volumeIsFixed() {
+    if (volumeFixed === null) {
+      try {
+        const a = document.createElement("audio");
+        a.volume = 0.5;
+        volumeFixed = a.volume !== 0.5;
+      } catch (e) {
+        volumeFixed = false;
+      }
+    }
+    return volumeFixed;
+  }
+
+  // The sleep timer goes on from one file to the next, until the player is closed.
+  const sleep = { timer: 0, until: 0, endOfFile: false };
+  function sleepStop() {
+    clearTimeout(sleep.timer);
+    sleep.timer = 0;
+    sleep.until = 0;
+    sleep.endOfFile = false;
+    if (current && current.optsBtn) current.optsBtn.classList.remove("on");
+  }
+  function sleepFire() {
+    const state = current;
+    sleepStop();
+    if (!state || !state.media || state.media.paused) return;
+    state.media.pause();
+    const T = state.ctx.T;
+    state.ctx.toast(T("Sleep timer: paused."));
+  }
+
   // Small drawn icons (SVG through the DOM, the CSP stays strict).
   const ICONS = {
     play: "M8 5v14l11-7z",
@@ -348,6 +409,7 @@ window.VaultViewer = (function () {
     full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
     subs: "M3 5h18v14H3zM7 11h3M12 11h5M7 15h7M16 15h1",
     pip: "M3 5h18v14H3zM12 12h7v5h-7z",
+    opts: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   };
   function icon(name) {
     const ns = "http://www.w3.org/2000/svg";
@@ -445,6 +507,7 @@ window.VaultViewer = (function () {
       media.muted = false;
       media.volume = parseFloat(slider.value);
     });
+    if (volumeIsFixed()) slider.hidden = true;
     const rateBtn = button("tool rate-tool", "1×", () => {
       const i = RATES.indexOf(media.playbackRate);
       media.playbackRate = RATES[(i + 1) % RATES.length];
@@ -476,35 +539,83 @@ window.VaultViewer = (function () {
       tracks.forEach((t) => { t.mode = "disabled"; });
       const next = on + 1 < tracks.length ? tracks[on + 1] : null;
       if (next) next.mode = "showing";
+      // The choice stays on this device: the next film starts with the same language, or without.
+      store.set("vp-subs", next ? next.label : "off");
       osd(next ? T("Subtitles: {0}", next.label || next.language || "1") : T("Subtitles off"));
       sync();
     };
     // A click on the film plays or pauses it, a double click goes full screen.
+    // With the option "double tap" a finger tapping twice on the left or right
+    // third skips 10 seconds (more taps, more seconds); the middle stays as it is.
     let clickTimer = 0;
+    let tap = { at: 0, side: 0 };
+    let skippedAt = 0;
+    media.addEventListener("pointerup", (ev) => {
+      let side = 0;
+      if (ev.pointerType === "touch" && opt("doubletap")) {
+        const r = media.getBoundingClientRect();
+        const x = r.width ? (ev.clientX - r.left) / r.width : 0.5;
+        side = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
+      }
+      const now = Date.now();
+      if (side && side === tap.side && now - tap.at < 350) {
+        clearTimeout(clickTimer);
+        skippedAt = now;
+        jump(side * 10);
+      }
+      tap = { at: side ? now : 0, side };
+    });
     media.addEventListener("click", () => {
       clearTimeout(clickTimer);
-      clickTimer = setTimeout(play, 220);
+      if (Date.now() - skippedAt < 400) return;
+      clickTimer = setTimeout(play, tap.side ? 350 : 220);
     });
     media.addEventListener("dblclick", () => {
       clearTimeout(clickTimer);
+      if (Date.now() - skippedAt < 400) return;
       fullscreen();
     });
+    // The time: a tap switches between "played / length", the time left and the time it ends.
+    let timeMode = parseInt(store.get("vp-time"), 10);
+    if (!(timeMode >= 0 && timeMode <= 2)) timeMode = 0;
+    const timeBtn = button("viewer-time", "", () => {
+      timeMode = (timeMode + 1) % 3;
+      store.set("vp-time", timeMode);
+      sync();
+    });
+    timeBtn.title = T("Tap: time played, time left or the time it ends");
+    const timeText = () => {
+      const left = Math.max(0, media.duration - media.currentTime);
+      if (timeMode === 1) return clock(media.currentTime) + " / −" + clock(left);
+      if (timeMode === 2) {
+        const end = new Date(Date.now() + 1000 * left / (media.playbackRate || 1));
+        return clock(media.currentTime) + " · " + T("ends {0}", end.toLocaleTimeString(document.documentElement.lang || undefined, { hour: "2-digit", minute: "2-digit" }));
+      }
+      return clock(media.currentTime) + " / " + clock(media.duration);
+    };
+    const optsBtn = iconButton("opts", T("Options"), () => {
+      optsPanel.hidden = !optsPanel.hidden;
+    });
+    optsBtn.classList.toggle("on", !!(sleep.timer || sleep.endOfFile));
+    state.optsBtn = optsBtn;
+    const optsPanel = optionsPanel(state, media, osd);
     const nav = state.nav || [null, null];
     const bar = h("div", "viewer-controls", null, seek, nav[0],
       iconButton("back", T("10 seconds back (←, Shift: 1 minute)"), () => jump(-10)),
       playBtn,
       iconButton("fwd", T("10 seconds ahead (→, Shift: 1 minute)"), () => jump(10)), nav[1],
-      h("span", "viewer-time", ""),
+      timeBtn,
       h("span", "viewer-gap", ""),
-      subsBtn, muteBtn, slider, rateBtn);
+      subsBtn, muteBtn, slider, rateBtn, optsBtn);
     if (media.tagName === "VIDEO" && document.pictureInPictureEnabled) {
       bar.append(iconButton("pip", T("Picture in picture"), () => {
         (document.pictureInPictureElement ? document.exitPictureInPicture() : media.requestPictureInPicture()).catch(() => {});
       }));
     }
     if (media.tagName === "VIDEO") bar.append(iconButton("full", T("Full screen (F)"), fullscreen));
-    bar.append(h("div", "viewer-keys", T("Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · Del twice delete")));
+    bar.append(h("div", "viewer-keys", T("Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · 1 to 9 jump to 10 to 90 % · Del twice delete")));
     stage.after(bar);
+    bar.after(optsPanel);
 
     const time = bar.querySelector(".viewer-time");
     const sync = () => {
@@ -512,7 +623,7 @@ window.VaultViewer = (function () {
       muteBtn.replaceChildren(icon(media.muted || media.volume === 0 ? "mute" : "sound"));
       slider.value = String(media.muted ? 0 : media.volume);
       rateBtn.textContent = String(media.playbackRate).replace(".", ",") + "×";
-      time.textContent = isFinite(media.duration) ? clock(media.currentTime) + " / " + clock(media.duration) : "";
+      time.textContent = isFinite(media.duration) ? timeText() : "";
       if (!dragging && isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round(1000 * media.currentTime / media.duration));
       const tracks = [...media.textTracks].filter((t) => t.kind === "subtitles" || t.kind === "captions");
       subsBtn.hidden = !tracks.length;
@@ -529,8 +640,168 @@ window.VaultViewer = (function () {
       store.set("vp-rate", media.playbackRate);
       media.defaultPlaybackRate = media.playbackRate;
     });
+    // The option "go back after a pause": after more than a minute, 3 seconds back.
+    let pausedAt = 0;
+    media.addEventListener("pause", () => {
+      if (!media.ended) pausedAt = Date.now();
+    });
+    media.addEventListener("play", () => {
+      const long = pausedAt && Date.now() - pausedAt > 60000;
+      pausedAt = 0;
+      if (long && opt("rewind") && media.currentTime > 5) {
+        media.currentTime -= 3;
+        osd(T("3 seconds back"));
+      }
+    });
     sync();
     return { play, jump, volume, mute, speed, fullscreen, osd, subtitles };
+  }
+
+  /** The panel "Options" under the bar: switches of this device and the sleep timer. */
+  function optionsPanel(state, media, osd) {
+    const T = state.ctx.T;
+    const panel = h("div", "viewer-opts card");
+    panel.hidden = true;
+    const toggle = (name, text) => {
+      const c = checkbox(text, opt(name));
+      c.input.addEventListener("change", () => store.set("vp-" + name, c.input.checked ? "1" : "0"));
+      panel.append(c.label);
+    };
+    toggle("autonext", T("Play the next file of the folder by itself"));
+    if (media.tagName === "VIDEO" && window.matchMedia && matchMedia("(pointer: coarse)").matches) {
+      toggle("doubletap", T("Double tap left or right on the film: 10 seconds back or ahead"));
+    }
+    toggle("rewind", T("After a pause of more than a minute, go on 3 seconds earlier"));
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", T("Sleep timer"));
+    const choices = [["", T("Sleep timer: off")], ["15", T("Pause in {0} minutes", 15)], ["30", T("Pause in {0} minutes", 30)],
+      ["45", T("Pause in {0} minutes", 45)], ["60", T("Pause in {0} minutes", 60)], ["90", T("Pause in {0} minutes", 90)],
+      ["end", T("Pause at the end of this file")]];
+    if (sleep.timer) {
+      const at = new Date(sleep.until).toLocaleTimeString(document.documentElement.lang || undefined, { hour: "2-digit", minute: "2-digit" });
+      choices.splice(1, 0, ["on", T("Pauses at {0}", at)]);
+    }
+    choices.forEach(([v, label]) => {
+      const o = h("option", "", label);
+      o.value = v;
+      select.append(o);
+    });
+    select.value = sleep.endOfFile ? "end" : sleep.timer ? "on" : "";
+    select.addEventListener("change", () => {
+      if (select.value === "on") return;
+      sleepStop();
+      if (select.value === "end") {
+        sleep.endOfFile = true;
+        osd(T("Pause at the end of this file"));
+      } else if (select.value) {
+        const min = parseInt(select.value, 10);
+        sleep.until = Date.now() + min * 60000;
+        sleep.timer = setTimeout(sleepFire, min * 60000);
+        osd(T("Pause in {0} minutes", min));
+      }
+      if (state.optsBtn) state.optsBtn.classList.toggle("on", !!(sleep.timer || sleep.endOfFile));
+    });
+    panel.append(h("label", "viewer-sleep", null, select));
+    return panel;
+  }
+
+  /** At the end of a film, with the option on: the next file of the folder after a few seconds. */
+  function offerNext(state, stage) {
+    const ctx = state.ctx, T = ctx.T, next = state.keys && state.keys.after;
+    if (!next) return;
+    let left = 8;
+    const label = h("span", "", "");
+    const tick = () => { label.textContent = T("Next in {0} s: {1}", left, next.name); };
+    const stop = () => {
+      clearInterval(state.nextTimer);
+      state.nextTimer = 0;
+      box.remove();
+      state.media.removeEventListener("play", stop);
+    };
+    const go = () => {
+      stop();
+      if (current === state) ctx.openOther(next);
+    };
+    const box = h("div", "viewer-next", null, label,
+      button("tool accent", T("Play now"), go), button("tool", T("Cancel"), stop));
+    tick();
+    state.nextTimer = setInterval(() => {
+      left--;
+      if (left <= 0) go();
+      else tick();
+    }, 1000);
+    // Played again (or jumped back and played): no next file.
+    state.media.addEventListener("play", stop);
+    stage.append(box);
+  }
+
+  /**
+   * Lock screen, Control Center, headphones and media keys (where the
+   * browser has the Media Session API): name of the file, play and pause,
+   * 10 seconds back and ahead for films, previous and next for sound.
+   */
+  function mediaSession(state) {
+    if (!("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession, ctx = state.ctx, media = state.media, c = state.controls, k = state.keys || {};
+    try {
+      ms.metadata = new MediaMetadata({ title: ctx.name.replace(/\.[^.]+$/, ""), artist: ctx.server.name || "",
+        album: ctx.path.split("/").slice(-2, -1)[0] || "" });
+    } catch (e) {
+      // no metadata here; the buttons may still work
+    }
+    const set = (action, fn) => {
+      try {
+        ms.setActionHandler(action, fn ? (d) => { if (current === state) fn(d || {}); } : null);
+      } catch (e) {
+        // this browser does not know the action
+      }
+    };
+    set("play", () => media.play().catch(() => {}));
+    set("pause", () => media.pause());
+    set("seekto", (d) => { if (isFinite(d.seekTime)) media.currentTime = d.seekTime; });
+    // iPhone shows either the skip buttons or the track buttons, not both.
+    const sound = ctx.kind === "audio";
+    set("seekbackward", sound ? null : (d) => c.jump(-(d.seekOffset || 10)));
+    set("seekforward", sound ? null : (d) => c.jump(d.seekOffset || 10));
+    set("previoustrack", sound && k.before ? () => ctx.openOther(k.before) : null);
+    set("nexttrack", sound && k.after ? () => ctx.openOther(k.after) : null);
+    const pos = () => {
+      try {
+        if (current === state && isFinite(media.duration) && media.duration > 0) {
+          ms.setPositionState({ duration: media.duration, playbackRate: media.playbackRate || 1, position: Math.min(media.currentTime, media.duration) });
+        }
+      } catch (e) {
+        // not every browser has a position
+      }
+    };
+    ["loadedmetadata", "seeked", "ratechange"].forEach((ev) => media.addEventListener(ev, pos));
+    media.addEventListener("play", () => {
+      if (current !== state) return;
+      ms.playbackState = "playing";
+      pos();
+    });
+    media.addEventListener("pause", () => {
+      if (current === state) ms.playbackState = "paused";
+    });
+  }
+
+  function mediaSessionEnd() {
+    if (!("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    try {
+      ms.metadata = null;
+      ms.playbackState = "none";
+      ["play", "pause", "seekto", "seekbackward", "seekforward", "previoustrack", "nexttrack"].forEach((a) => {
+        try {
+          ms.setActionHandler(a, null);
+        } catch (e) {
+          // unknown action
+        }
+      });
+    } catch (e) {
+      // nothing to clean
+    }
   }
 
   async function playMedia(state, stage, info) {
@@ -563,11 +834,12 @@ window.VaultViewer = (function () {
       return;
     }
     addSubtitles(state).catch(() => { /* subtitles are a bonus; the film plays without */ });
+    mediaSession(state);
 
     const saved = ctx.progress(ctx.path);
     media.addEventListener("loadedmetadata", () => {
       if (saved && unfinished(saved.pos, media.duration || saved.dur)) {
-        media.currentTime = saved.pos;
+        media.currentTime = opt("rewind") ? Math.max(0, saved.pos - 3) : saved.pos;
         const again = button("link", T("Start from the beginning"), () => {
           media.currentTime = 0;
           again.remove();
@@ -593,6 +865,10 @@ window.VaultViewer = (function () {
     media.addEventListener("ended", () => {
       state.ended = true;
       ctx.forgetProgress(ctx.path);
+      if (state.closed) return;
+      // The sleep timer "at the end of this file" is done: nothing starts by itself.
+      if (sleep.endOfFile) sleepStop();
+      else if (opt("autonext")) offerNext(state, stage);
     });
     // After hours, a seek can meet an expired token: get a new address and go on at the same place.
     let retried = 0;
@@ -635,19 +911,25 @@ window.VaultViewer = (function () {
     const stem = ctx.name.replace(/\.[^.]+$/, "");
     const subs = ctx.siblings.filter((e) => !e.dir && /\.(srt|vtt)$/i.test(e.name) &&
       (e.name.startsWith(stem + ".")));
-    let first = true;
-    for (const s of subs.slice(0, 12)) {
+    // The language chosen last on this device (or "off"), else German as before.
+    const pref = store.get("vp-subs");
+    const langOf = (s) => s.name.slice(stem.length + 1).replace(/\.(srt|vtt)$/i, "");
+    const labelOf = (s) => langOf(s) || T("Subtitles");
+    const few = subs.slice(0, 12);
+    let chosen = -1;
+    if (pref && pref !== "off") chosen = few.findIndex((s) => labelOf(s).toLowerCase() === pref.toLowerCase());
+    if (chosen < 0 && pref !== "off" && few.length && /^(de|ger|deu)$/i.test(langOf(few[0]))) chosen = 0;
+    for (const [i, s] of few.entries()) {
       const text = await ctx.fetchText(s.path);
       if (state.closed) return;
       const vtt = /\.srt$/i.test(s.name) ? srtToVtt(text) : text;
       const track = document.createElement("track");
       track.kind = "subtitles";
       const lang = s.name.slice(stem.length + 1).replace(/\.(srt|vtt)$/i, "");
-      track.label = lang || T("Subtitles");
+      track.label = labelOf(s);
       if (/^[a-z]{2,3}$/i.test(lang)) track.srclang = lang.toLowerCase();
       track.src = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
-      if (first && /^(de|ger|deu)$/i.test(lang)) track.default = true;
-      first = false;
+      if (i === chosen) track.default = true;
       state.media.append(track);
     }
   }
@@ -670,6 +952,9 @@ window.VaultViewer = (function () {
       else history.back();
     }
     state.closed = true;
+    clearInterval(state.nextTimer);
+    if (how !== "stay") sleepStop();
+    mediaSessionEnd();
     save(state);
     if (state.media) {
       state.media.pause();

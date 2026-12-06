@@ -488,3 +488,12 @@ body:has(.select-bar:not([hidden])) .toast { bottom: 96px; }
 /* No zoom by a double tap (Safari ignores user-scalable=no): taps stay taps, also quick ones on the player's buttons. */
 html, body, button, a, input, select, label, .viewer, .viewer-media, .entry { touch-action: manipulation; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Player additions: time to tap, panel "Options", the next file at the end. */
+button.viewer-time { background: none; border: 0; color: inherit; padding: 6px 4px; border-radius: var(--radius-s); }
+button.viewer-time:hover { background: rgba(255, 255, 255, .1); }
+.viewer .viewer-opts { margin: 0; border-radius: 0; color: var(--fg); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; padding: 10px 14px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+.viewer .viewer-opts[hidden] { display: none; }
+.viewer-opts .check { margin: 6px 0; }
+.viewer-sleep select { max-width: 100%; }
+.viewer-next { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: calc(100% - 32px); padding: 10px 14px; border-radius: var(--radius-s); background: rgba(0, 0, 0, .78); color: #fff; font-weight: 600; }
