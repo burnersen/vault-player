@@ -75,7 +75,7 @@ if (!class_exists('ZipArchive')) {
     $zip = new ZipArchive();
     if ($zip->open("$dist/$name.zip", ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) fail('cannot create the ZIP');
     foreach ($content as $path => $bin) $zip->addFromString("$name/$path", $bin);
-    foreach (['README.md', 'README.de.md'] as $doc) {
+    foreach (['README.md', 'README.de.md', 'MANUAL.md', 'ANLEITUNG.md'] as $doc) {
         if (is_file("$root/$doc")) $zip->addFile("$root/$doc", "$name/$doc");
     }
     $zip->close();
